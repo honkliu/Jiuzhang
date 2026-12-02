@@ -2,7 +2,13 @@
   "permissions": {
     "allow": [
       "Bash(dotnet build:*)",
-      "Bash(git checkout:*)"
+      "Bash(git checkout:*)",
+      "mcp__bing__search",
+      "WebFetch(domain:github.com)",
+      "Bash(sed -n '/GetStockPrice/,/Enabled = true/p' /q/gitroot/Jiuzhang/KanKan/server/Storage/MongoDbInitializer.cs | tail -20)"
+    ],
+    "additionalDirectories": [
+      "Q:\\gitroot\\Jiuzhang\\KanKan\\server\\Storage"
     ]
   }
 }

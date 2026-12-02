@@ -28,8 +28,10 @@ import { appPageContentSx, appPageShellSx, appSurfaceSx } from '@/styles/appLayo
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { hommPath } from './Homm/paths';
+import { mirrorPath } from './Mirror/paths';
 
 const HommApp = React.lazy(() => import('./Homm/HommApp'));
+const MirrorApp = React.lazy(() => import('./Mirror/MirrorApp'));
 
 const BoxAny = Box as any;
 
@@ -695,7 +697,7 @@ const writeSudokuState = (state: SavedSudokuState) => {
 const readGamesTab = () => {
   try {
     const value = Number(window.localStorage.getItem(GAMES_TAB_STORAGE_KEY));
-    return value === 1 || value === 2 ? value : 0;
+    return value === 1 || value === 2 || value === 3 ? value : 0;
   } catch {
     return 0;
   }
@@ -1010,19 +1012,24 @@ export const GamesPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   // The Heroes tab owns the /games/homm/* routes (lobby, map, town, ...), so its
-  // in-game screens keep their own URLs while staying inside this page.
+  // in-game screens keep their own URLs while staying inside this page. The same goes for
+  // Mirror of Life under /games/mirror/*.
   const inHomm = location.pathname.startsWith(hommPath('/'));
+  const inMirror = location.pathname.startsWith(mirrorPath('/'));
   const [storedTab, setStoredTab] = useState(() => readGamesTab());
-  const tab = inHomm ? 2 : storedTab;
+  const tab = inHomm ? 2 : inMirror ? 3 : storedTab;
   useEffect(() => {
     if (!inHomm && storedTab === 2) navigate(hommPath('/'), { replace: true });
-  }, [inHomm, storedTab, navigate]);
+    if (!inMirror && storedTab === 3) navigate(mirrorPath('/'), { replace: true });
+  }, [inHomm, inMirror, storedTab, navigate]);
   const handleTabChange = (_: React.SyntheticEvent, value: number) => {
     setStoredTab(value);
     writeGamesTab(value);
     if (value === 2) {
       if (!inHomm) navigate(hommPath('/'));
-    } else if (inHomm) {
+    } else if (value === 3) {
+      if (!inMirror) navigate(mirrorPath('/'));
+    } else if (inHomm || inMirror) {
       navigate('/games');
     }
   };
@@ -1046,6 +1053,7 @@ export const GamesPage: React.FC = () => {
               <Tab label={t('games.tetris')} sx={{ minHeight: 36, py: 0, px: 1, textTransform: 'none' }} />
               <Tab label={t('games.sudoku')} sx={{ minHeight: 36, py: 0, px: 1, textTransform: 'none' }} />
               <Tab label={t('games.homm')} sx={{ minHeight: 36, py: 0, px: 1, textTransform: 'none' }} />
+              <Tab label={t('games.mirror')} sx={{ minHeight: 36, py: 0, px: 1, textTransform: 'none' }} />
             </Tabs>
           </Paper>
           {tab === 0 ? <TetrisGame /> : null}
@@ -1055,6 +1063,11 @@ export const GamesPage: React.FC = () => {
           {inHomm ? (
             <React.Suspense fallback={null}>
               <HommApp />
+            </React.Suspense>
+          ) : null}
+          {inMirror ? (
+            <React.Suspense fallback={null}>
+              <MirrorApp />
             </React.Suspense>
           ) : null}
         </Container>

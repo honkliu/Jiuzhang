@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Read(//tmp/**)",
+      "Read(//home/**)",
+      "Read(//client/src/services/**)",
+      "Read(//client/src/components/Shared/**)",
+      "Read(//bbtalk/**)",
+      "Read(//KanKan/client/src/components/Chat/**)",
+      "Read(//KanKan/client/src/services/**)",
+      "Read(//KanKan/client/src/store/**)",
+      "Read(//KanKan/client/src/**)",
+      "Read(//KanKan/client/src/types/**)",
+      "Read(//KanKan/client/src/utils/**)",
+      "Read(//q//**)",
+      "Read(//workspace/KanKan/server/Controllers/**)",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'CUDA_VISIBLE_DEVICES=0 OUT_DIR=/tmp/nn_outputs python3 /tmp/train_approximation.py')",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'pip install matplotlib -q && echo DONE')",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'pip uninstall numpy -y 2>&1 && echo DONE')",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'CUDA_VISIBLE_DEVICES=0 OUT_DIR=/tmp/nn_outputs python3 /tmp/train_approximation.py 2>&1')",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'pip install '\\\\''numpy>=1.23'\\\\'' matplotlib -q 2>&1 | tail -5 && python3 -c '\\\\''import numpy; print\\(numpy.__version__\\)'\\\\''')",
+      "Bash(scp -i /c/Users/shuguanl/Downloads/superbench_a100.key -P 50000 hpcuser@52.171.138.19:/tmp/nn_outputs/pytorch-raw-residual-600param-comparison-predictions-best.png hpcuser@52.171.138.19:/tmp/nn_outputs/pytorch-raw-residual-600param-semicircle-train150-predictions.png hpcuser@52.171.138.19:/tmp/nn_outputs/pytorch-raw-residual-600param-stock-predictions.png q:/gitroot/Jiuzhang/outputs/)",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'pip install fonttools -q && fc-list | grep -i cjk | head -3 || echo '\\\\''no cjk fonts'\\\\''')",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'sudo apt-get install -y fonts-noto-cjk 2>&1 | tail -3')",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'ls -la /tmp/nn_outputs/*.png 2>/dev/null && echo OK || echo '\\\\''not ready yet'\\\\''')",
+      "Bash(ssh -i /c/Users/shuguanl/Downloads/superbench_a100.key -p 50000 hpcuser@52.171.138.19 'CUDA_VISIBLE_DEVICES=0 OUT_DIR=/tmp/nn_outputs python3 /tmp/train_approximation.py 2>&1 | grep -E '\\\\''\\(Experiment|Saved|Plain|Resid|Done|Error|Traceback\\)'\\\\''')",
+      "Bash(scp -i /c/Users/shuguanl/Downloads/superbench_a100.key -P 50000 hpcuser@52.171.138.19:/tmp/nn_outputs/pytorch-raw-residual-600param-comparison-predictions-best.png hpcuser@52.171.138.19:/tmp/nn_outputs/pytorch-raw-residual-600param-semicircle-train150-predictions.png hpcuser@52.171.138.19:/tmp/nn_outputs/pytorch-raw-residual-600param-stock-predictions.png q:/gitroot/Jiuzhang/Papers/end-to-end-learning/)",
+      "Bash(ssh -i *)"
+    ],
+    "additionalDirectories": [
+      "\\tmp"
+    ]
+  }
+}

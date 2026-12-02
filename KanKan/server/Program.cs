@@ -249,6 +249,7 @@ builder.Services.AddHttpClient<KanKan.API.Services.IComfyUIService, KanKan.API.S
 builder.Services.AddScoped<KanKan.API.Services.IAvatarService, KanKan.API.Services.Implementations.AvatarService>();
 builder.Services.AddScoped<KanKan.API.Services.IImageGenerationService, KanKan.API.Services.Implementations.ImageGenerationService>();
 KanKan.API.Services.Homm.HommServiceCollectionExtensions.AddHomm(builder.Services, builder.Configuration);
+KanKan.API.Services.Mirror.MirrorServiceCollectionExtensions.AddMirrorOfLife(builder.Services, builder.Configuration);
 
 // Add logging
 builder.Logging.ClearProviders();
@@ -332,6 +333,7 @@ app.MapControllers();
 // Map SignalR hubs
 app.MapHub<ChatHub>("/hub/chat");
 KanKan.API.Services.Homm.HommServiceCollectionExtensions.MapHomm(app);
+KanKan.API.Services.Mirror.MirrorServiceCollectionExtensions.MapMirror(app);
 
 Console.WriteLine("🚀 KanKan API started!");
 Console.WriteLine($"📡 SignalR Hub available at: /hub/chat");

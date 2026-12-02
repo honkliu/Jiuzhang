@@ -2,6 +2,8 @@
 .DS_Store
 Thumbs.db
 Desktop.ini
+/.tmp/
+**/.i18n-tmp/
 
 # VS / VS Code
 .vs/
@@ -45,6 +47,7 @@ KanShan/KanShan.Server/App_Data/chat.db
 KanShan/KanShan.Server/App_Data/chat.db-shm
 KanShan/KanShan.Server/App_Data/chat.db-wal
 KanShan/KanShan.Server/App_Data/uploads/
+/KanKan/server/mirror-tiles/
 
 # Allow keeping empty folders via gitkeep if you choose to add them
 !KanShan/KanShan.Server/App_Data/.gitkeep

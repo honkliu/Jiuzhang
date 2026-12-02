@@ -32,15 +32,15 @@ $$
 
 房价预测是一个变换：
 
-- <em>房屋特征 -&gt; 价格</em>
+- <em>房屋特征 $\rightarrow$ 价格</em>
 
 图像分类是一个变换：
 
-- <em>图片像素 -&gt; 类别</em>
+- <em>图片像素 $\rightarrow$ 类别</em>
 
 语言模型也是一个变换：
 
-- <em>一段文字 -&gt; 下一个词元的概率分布</em>
+- <em>一段文字 $\rightarrow$ 下一个词元的概率分布</em>
 
 它们的表面形式不同，但都可以写成：
 
@@ -60,7 +60,7 @@ $$
 
 现实问题通常没有这么干净。比如天气预报中，输入 $X$ 可能包含当前温度、湿度、气压、风速、地理位置、历史天气、雷达图和卫星图；输出 $Y$ 可能是明天的温度、降雨概率或风暴风险。这个时候，模型 $M$ 就是从这些观测信息到未来天气的映射：
 
-- <em>当前天气状态 + 历史观测 + 地理信息 -&gt; 未来天气预测</em>
+- <em>当前天气状态 + 历史观测 + 地理信息 $\rightarrow$ 未来天气预测</em>
 
 这个映射可以来自物理方程和数值模拟，也可以来自机器学习模型，或者两者结合。无论形式多复杂，它仍然是在回答同一个问题：给定输入 $X$，怎样得到目标 $Y$？
 
@@ -114,29 +114,7 @@ $$
 
 上面两组 $a$、$b$、$c$，就是模型的参数。换一组参数，就会得到另一条二次曲线；选得好，它就在局部范围内贴近真实关系；选得不好，它就会偏离真实关系。至于这个模型能不能在范围之外继续有效，就是泛化问题。
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["输入 X"])
-    n2(["模型 M"])
-    n3(["预测 ŷ"])
-    n4(["真实 y"])
-    n5(["比较"])
-    n6(["误差"])
-
-    n1 --> n2
-    n2 --> n3
-    n4 --> n5
-    n3 --> n5
-    n5 --> n6
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3,n4,n5 transform;
-    class n6 outcome;
-```
+![模型预测与误差](images/part-1/part-1-diagram-1.png)
 
 
 
@@ -163,15 +141,15 @@ $$
 
 传统编程里，人写规则：
 
-- <em>输入 + 人写的规则 -&gt; 输出</em>
+- <em>输入 + 人写的规则 $\rightarrow$ 输出</em>
 
 机器学习里，人提供样本和学习方式：
 
-- <em>输入 + 输出样本 -&gt; 学到规则</em>
+- <em>输入 + 输出样本 $\rightarrow$ 学到规则</em>
 
 学到规则之后，再用于新输入：
 
-- <em>新输入 + 学到的模型 -&gt; 新输出</em>
+- <em>新输入 + 学到的模型 $\rightarrow$ 新输出</em>
 
 这不是“机器突然自己懂了”，而是规则的来源发生了改变。规则不再完全由人手写，而是由模型在数据中拟合出来。
 
@@ -183,31 +161,7 @@ $$
 
 输出 `Y` 是价格。模型 `M` 是从这些特征到价格的映射。
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["面积"])
-    n2(["特征向量 X"])
-    n3(["城市"])
-    n4(["房龄"])
-    n5(["地铁"])
-    n6(["模型 M"])
-    n7(["预测价格 ŷ"])
-
-    n1 --> n2
-    n3 --> n2
-    n4 --> n2
-    n5 --> n2
-    n2 --> n6
-    n6 --> n7
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3,n4,n5,n6 transform;
-    class n7 outcome;
-```
+![房价预测的特征与模型](images/part-1/part-1-diagram-2.png)
 
 如果我们手写规则，可能写成：
 
@@ -243,26 +197,7 @@ $$
 
 机器学习的根本张力在这里：我们用有限样本训练，却希望模型在整个分布上有效。
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["真实世界分布 P_data"])
-    n2(["采样得到训练集 D"])
-    n3(["训练模型 M"])
-    n4(["部署到真实世界"])
-
-    n1 --> n2
-    n2 --> n3
-    n3 --> n4
-    n4 --> n1
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3 transform;
-    class n4 outcome;
-```
+![从真实分布到训练与部署](images/part-1/part-1-diagram-3.png)
 
 ### 2.1 经验风险和真实风险
 
@@ -294,31 +229,7 @@ $$
 - 验证集：用于选择模型和调超参数。
 - 测试集：用于最终评估，尽量模拟未见数据。
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["完整数据集"])
-    n2(["训练集"])
-    n3(["验证集"])
-    n4(["测试集"])
-    n5(["拟合参数"])
-    n6(["选择模型"])
-    n7(["最终报告"])
-
-    n1 --> n2
-    n1 --> n3
-    n1 --> n4
-    n2 --> n5
-    n3 --> n6
-    n4 --> n7
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3,n4,n5,n6 transform;
-    class n7 outcome;
-```
+![训练集、验证集和测试集](images/part-1/part-1-diagram-4.png)
 
 如果测试集被反复用于调参，它就不再是干净测试集，而会逐渐变成另一个验证集。很多看似优秀的结果，其实是对 benchmark 的过拟合。
 
@@ -342,27 +253,7 @@ flowchart LR
 
 模型太灵活，可能过拟合。它把训练集里的偶然噪声也学进去，这通常是方差太高。
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["模型太简单"])
-    n2(["欠拟合"])
-    n3(["容量合适"])
-    n4(["泛化较好"])
-    n5(["模型太复杂"])
-    n6(["过拟合"])
-
-    n1 --> n2
-    n3 --> n4
-    n5 --> n6
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3,n4,n5 transform;
-    class n6 outcome;
-```
+![模型容量与泛化](images/part-1/part-1-diagram-5.png)
 
 深度学习有趣的地方在于，它经常使用非常大的模型，却仍然可以在足够数据、正则化和优化条件下泛化。这个现象超出了许多传统直觉，也是现代学习理论仍在研究的问题。
 
@@ -372,9 +263,9 @@ flowchart LR
 
 如果训练集表现很好，验证集表现差，通常是过拟合。模型记住了训练集细节，却没有学到可迁移结构。
 
-- <em>训练差 + 验证差 -&gt; 欠拟合</em>
-- <em>训练好 + 验证差 -&gt; 过拟合</em>
-- <em>训练好 + 验证好 -&gt; 泛化较好</em>
+- <em>训练差 + 验证差 $\rightarrow$ 欠拟合</em>
+- <em>训练好 + 验证差 $\rightarrow$ 过拟合</em>
+- <em>训练好 + 验证好 $\rightarrow$ 泛化较好</em>
 
 ### 3.3 泛化来自哪里
 
@@ -394,35 +285,15 @@ flowchart LR
 
 传统系统可能是：
 
-- <em>图片 -&gt; 手工边缘 -&gt; 手工纹理 -&gt; 手工形状 -&gt; 分类器 -&gt; 类别</em>
+- <em>图片 $\rightarrow$ 手工边缘 $\rightarrow$ 手工纹理 $\rightarrow$ 手工形状 $\rightarrow$ 分类器 $\rightarrow$ 类别</em>
 
 端到端模型更像是：
 
-- <em>图片 -&gt; 可学习的多层变换 -&gt; 类别</em>
+- <em>图片 $\rightarrow$ 可学习的多层变换 $\rightarrow$ 类别</em>
 
 中间层仍然存在，只是它们不再完全由人手工定义，而是在训练目标下自动形成。
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["原始输入"])
-    n2(["可学习表征 1"])
-    n3(["可学习表征 2"])
-    n4(["可学习表征 3"])
-    n5(["任务输出"])
-
-    n1 --> n2
-    n2 --> n3
-    n3 --> n4
-    n4 --> n5
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3,n4 transform;
-    class n5 outcome;
-```
+![端到端学习的多层表征](images/part-1/part-1-diagram-6.png)
 
 ### 4.1 端到端的收益
 
@@ -446,30 +317,7 @@ flowchart LR
 
 一个最小机器学习项目可以分成六步：
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["定义问题"])
-    n2(["收集数据"])
-    n3(["构造表征"])
-    n4(["训练模型"])
-    n5(["评估"])
-    n6(["迭代"])
-
-    n1 --> n2
-    n2 --> n3
-    n3 --> n4
-    n4 --> n5
-    n5 --> n6
-    n6 --> n2
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3,n4,n5 transform;
-    class n6 outcome;
-```
+![机器学习项目的最小闭环](images/part-1/part-1-diagram-7.png)
 
 ### 5.1 定义问题
 
@@ -509,27 +357,7 @@ flowchart LR
 
 第四，目标困难。loss 可以下降，但它未必等于最终想要的真实价值。
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["数据问题"])
-    n2(["模型失败"])
-    n3(["表征问题"])
-    n4(["优化问题"])
-    n5(["目标问题"])
-
-    n1 --> n2
-    n3 --> n2
-    n4 --> n2
-    n5 --> n2
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3,n4 transform;
-    class n5 outcome;
-```
+![机器学习的四类困难](images/part-1/part-1-diagram-8.png)
 
 这四类困难会互相伪装。验证集表现差，可能是模型太弱，也可能是训练数据和验证数据分布不同；线上效果差，可能是模型问题，也可能是 feature 在推理时缺失。
 
@@ -549,8 +377,8 @@ Baseline 是最简单、最可信的参考模型。它不一定强，但它告�
 
 第三，它帮助定位收益来源。每次改动都应该能回答：相比 baseline，提升来自哪里？
 
-- <em>没有 baseline -&gt; 不知道模型好不好</em>
-- <em>有 baseline -&gt; 至少知道复杂性是否值得</em>
+- <em>没有 baseline $\rightarrow$ 不知道模型好不好</em>
+- <em>有 baseline $\rightarrow$ 至少知道复杂性是否值得</em>
 
 Baseline 不是初学者工具，而是专业工程习惯。越复杂的系统，越需要简单参考点。
 
@@ -652,28 +480,7 @@ Baseline 不是初学者工具，而是专业工程习惯。越复杂的系统�
 
 推荐系统的数据不是静态的。模型推荐什么，用户就更可能看到什么；用户看到什么，又决定未来训练数据中有什么。
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Microsoft YaHei, Segoe UI, sans-serif","primaryColor":"#f7f3e8","primaryTextColor":"#1f2933","primaryBorderColor":"#b08d57","lineColor":"#6f7f8f","secondaryColor":"#e8f1f2","tertiaryColor":"#f4ece6"},"flowchart":{"curve":"basis","nodeSpacing":42,"rankSpacing":56,"padding":14}}}%%
-flowchart LR
-    n1(["推荐模型"])
-    n2(["展示内容"])
-    n3(["用户行为"])
-    n4(["日志"])
-    n5(["训练数据"])
-
-    n1 --> n2
-    n2 --> n3
-    n3 --> n4
-    n4 --> n5
-    n5 --> n1
-
-    classDef source fill:#f7f3e8,stroke:#b08d57,color:#1f2933,stroke-width:1.3px;
-    classDef transform fill:#e8f1f2,stroke:#5f8ea0,color:#1f2933,stroke-width:1.3px;
-    classDef outcome fill:#f4ece6,stroke:#b77973,color:#1f2933,stroke-width:1.3px;
-    class n1 source;
-    class n2,n3,n4 transform;
-    class n5 outcome;
-```
+![推荐系统的数据闭环](images/part-1/part-1-diagram-9.png)
 
 这个反馈回路很强。如果模型一开始偏向某类内容，那类内容会获得更多曝光，未来数据会进一步强化偏向。推荐系统因此需要探索、去偏、分群评估和长期指标。
 
@@ -701,7 +508,7 @@ flowchart LR
 
 一个成熟项目通常遵循：
 
-- <em>规则 baseline -&gt; 简单模型 -&gt; 强表征 -&gt; 深度模型 -&gt; 系统优化</em>
+- <em>规则 baseline $\rightarrow$ 简单模型 $\rightarrow$ 强表征 $\rightarrow$ 深度模型 $\rightarrow$ 系统优化</em>
 
 这条路径的好处是，每一步都能和上一版本比较。如果最后模型表现好，我们知道大概是什么带来了提升；如果表现差，也能退回到可工作的版本。
 

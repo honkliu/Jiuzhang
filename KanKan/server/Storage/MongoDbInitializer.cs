@@ -62,7 +62,12 @@ public class MongoDbInitializer : IHostedService
             _configuration["MongoDB:Collections:Receipts"] ?? "Receipts",
             _configuration["MongoDB:Collections:ReceiptVisits"] ?? "ReceiptVisits",
             _configuration["MongoDB:Collections:AppAccessConfig"] ?? "AppAccessConfig",
-            "AgentTools"
+            "AgentTools",
+            KanKan.API.Repositories.Mirror.MirrorCollections.Mirrors,
+            KanKan.API.Repositories.Mirror.MirrorCollections.Places,
+            KanKan.API.Repositories.Mirror.MirrorCollections.Events,
+            KanKan.API.Repositories.Mirror.MirrorCollections.Visits,
+            KanKan.API.Repositories.Mirror.MirrorCollections.Messages,
         };
 
         var existingCollections = await (await database.ListCollectionNamesAsync(cancellationToken: cancellationToken))
@@ -81,6 +86,7 @@ public class MongoDbInitializer : IHostedService
         await CreateIndexesAsync(database, cancellationToken);
         await CreateFamilyIndexesAsync(database, cancellationToken);
         await KanKan.API.Repositories.Homm.HommIndexes.CreateAsync(database, _configuration, cancellationToken);
+        await KanKan.API.Repositories.Mirror.MirrorIndexes.CreateAsync(database, _configuration, cancellationToken);
 
         // Ensure the assistant user always exists for MongoDB mode.
         await EnsureAssistantUserAsync(database, cancellationToken);
