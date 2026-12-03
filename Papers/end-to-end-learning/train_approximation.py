@@ -2,7 +2,7 @@
 """
 Universal approximation demo: line, semicircle, intraday stock price.
 PlainSigmoidNet vs ProjectResidualNet, ~600 params each.
-Images saved to same directory as this script.
+Images saved to OUT_DIR (default: the directory of this script).
 """
 import os
 import torch
@@ -202,40 +202,50 @@ print(f"  Resid: best_train={br2[0]:.2e}  eval[-400,400]={er2:.2f}")
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# 3. STOCK PRICE  (sigmoid-only target — both nets can learn it)
+# 3. STOCK PRICE  (multi-frequency target; both nets use the same long schedule)
 # ═════════════════════════════════════════════════════════════════════════════
 print("\n-- Experiment 3: 5-Day Stock Pattern --")
 x_tr3  = torch.linspace(-100, 100,  1000).reshape(-1, 1)
 x_pl3  = torch.linspace(-150, 150,  2000).reshape(-1, 1)
 y_tr3, y_pl3 = stock_y(x_tr3), stock_y(x_pl3)
 
-# Stock uses only PlainSigmoidNet (multi-freq target; illustrates universal approximation)
 pr3 = run_seeds(PlainSigmoidNet, x_tr3, y_tr3, steps=80_000, lr=1e-3, use_cosine=True, hidden_size=200)
-bp3 = min(pr3, key=lambda r: r[0])
+rr3 = run_seeds(ProjectResidualNet, x_tr3, y_tr3, steps=80_000, lr=1e-3, use_cosine=True,
+                width=16, residual_blocks=2)
+bp3, br3 = min(pr3, key=lambda r: r[0]), min(rr3, key=lambda r: r[0])
+print(f"  Plain params={count_params(bp3[1])}  Resid params={count_params(br3[1])}")
+
+
+def seed_stats(results):
+    """Mean train MSE, best train MSE and mean eval MSE over the plot range across all seeds."""
+    evals = []
+    with torch.no_grad():
+        for _, m in results:
+            p = m(x_pl3.to(DEVICE)).cpu().squeeze()
+            evals.append(torch.nn.functional.mse_loss(p, y_pl3.squeeze()).item())
+    trains = [r[0] for r in results]
+    return sum(trains) / len(trains), min(trains), sum(evals) / len(evals)
+
+
+for name, res in (("Plain", pr3), ("Resid", rr3)):
+    mt, bt, me = seed_stats(res)
+    print(f"  {name} over {len(res)} seeds: mean_train={mt:.3e}  best_train={bt:.3e}  mean_eval={me:.4f}")
 
 with torch.no_grad():
     pp3 = bp3[1](x_pl3.to(DEVICE)).cpu().squeeze().numpy()
+    rp3 = br3[1](x_pl3.to(DEVICE)).cpu().squeeze().numpy()
     ep3 = torch.nn.functional.mse_loss(torch.tensor(pp3), y_pl3.squeeze()).item()
+    er3 = torch.nn.functional.mse_loss(torch.tensor(rp3), y_pl3.squeeze()).item()
 
-# Single-panel plot for stock
-fig, ax = plt.subplots(figsize=(10, 5))
-x_np3 = x_pl3.squeeze().numpy()
-ax.plot(x_np3, y_pl3.squeeze().numpy(), "--", color="#444", lw=1.5, label="Target (5-day stock)", alpha=0.75)
-ax.plot(x_np3, pp3, "-", color="#d62728", lw=1.8, label="Plain Sigmoid (601 params)")
-ax.axvspan(-100, 100, alpha=0.1, color="#9ecae1", label="Training range")
-ax.set_title(
-    f"Plain Sigmoid Network Learns 5-Day Stock Pattern  |  "
-    f"Training [-100,100], Eval [-150,150]\ntrain MSE = {bp3[0]:.2e}   eval MSE = {ep3:.2f}",
-    fontsize=10,
+make_plot(
+    "pytorch-raw-residual-600param-stock-comparison-predictions.png",
+    "Neural Network Learns a 5-Day Stock Pattern  |  Training [-100,100], Eval [-150,150]",
+    x_pl3.squeeze().numpy(), y_pl3.squeeze().numpy(), pp3, rp3, -100, 100,
+    {"bt": bp3[0], "ev": ep3, "color": "#d62728"},
+    {"bt": br3[0], "ev": er3, "color": "#1f77b4"},
+    ylabel="Price", xlim=(-160, 160),
 )
-ax.set_xlabel("Time"); ax.set_ylabel("Price")
-ax.legend(fontsize=9); ax.grid(True, alpha=0.3); ax.set_xlim(-160, 160)
-plt.tight_layout()
-stock_path = os.path.join(OUT_DIR, "pytorch-raw-residual-600param-stock-predictions.png")
-plt.savefig(stock_path, dpi=150, bbox_inches="tight")
-plt.close()
-print(f"  Saved -> {stock_path}")
 print(f"  Plain: best_train={bp3[0]:.2e}  eval={ep3:.2f}")
-print(f"  Plain: best_train={bp3[0]:.2e}  eval={ep3:.2f}")
+print(f"  Resid: best_train={br3[0]:.2e}  eval={er3:.2f}")
 
 print("\n✓ All done.")
