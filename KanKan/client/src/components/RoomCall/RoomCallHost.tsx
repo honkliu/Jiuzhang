@@ -539,7 +539,7 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
             tile={tile}
             role="grid"
             fill={sized}
-            hint={t('roomCall.pinHint')}
+            hint={phone ? '' : t('roomCall.pinHint')}
             onClick={() => {
               setPinned(tile.key);
               setLayout('speaker');
@@ -556,7 +556,7 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
       >
         <BoxAny sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
           <BoxAny sx={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-            <VideoTile key={mainModel.key} tile={mainModel} role="main" fill hint={tiles.length > 1 ? t('roomCall.nextHint') : ''} onClick={showNext} {...tileLabels} />
+            <VideoTile key={mainModel.key} tile={mainModel} role="main" fill hint={tiles.length > 1 && !phone ? t('roomCall.nextHint') : ''} onClick={showNext} {...tileLabels} />
           </BoxAny>
         </BoxAny>
         {/* Hidden tiles stay mounted so everyone is still heard in the single layout. */}
@@ -576,7 +576,7 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
                 tile={tile}
                 role={layout === 'solo' ? 'hidden' : phone ? 'pip' : 'thumb'}
                 fill={false}
-                hint={t('roomCall.pinHint')}
+                hint={phone ? '' : t('roomCall.pinHint')}
                 onClick={() => setPinned(tile.key)}
                 {...tileLabels}
               />
@@ -706,7 +706,7 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
                   position: 'absolute',
                   left: 8,
                   right: 8,
-                  bottom: 8,
+                  bottom: 40,
                   zIndex: 2,
                   px: 1.25,
                   py: 0.75,
