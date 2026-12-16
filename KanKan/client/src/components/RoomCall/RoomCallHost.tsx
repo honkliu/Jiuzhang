@@ -4,7 +4,6 @@ import {
   Badge,
   Box,
   Button,
-  Chip,
   IconButton,
   Paper,
   Snackbar,
@@ -30,7 +29,7 @@ import {
 } from '@mui/icons-material';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { roomCall, useRoomCall } from '@/services/roomCall.service';
-import { MAX_CHAT_TEXT, SELF_TILE, fitGrid, mainTile, type RoomLayout } from '@/lib/roomCall';
+import { MAX_CHAT_TEXT, SELF_TILE, fitGrid, mainTile, type RoomLayout, type RoomRoute } from '@/lib/roomCall';
 
 const BoxAny = Box as any;
 
@@ -43,7 +42,7 @@ interface TileModel {
   name: string;
   stream: MediaStream | null;
   self: boolean;
-  isCreator: boolean;
+  route?: RoomRoute | null;
   audioEnabled: boolean;
   videoEnabled: boolean;
   connectionState?: string;
@@ -55,11 +54,11 @@ interface TileProps {
   fill: boolean;
   hint: string;
   onClick: () => void;
-  creatorLabel: string;
   connectingLabel: string;
+  routeLabel: (route: RoomRoute) => { label: string; hint: string };
 }
 
-const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, creatorLabel, connectingLabel }) => {
+const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, connectingLabel, routeLabel }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const { stream } = tile;
 
@@ -130,12 +129,30 @@ const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, creat
           {!tile.audioEnabled && <MicOffIcon sx={{ fontSize: 16 }} data-testid="tile-muted" />}
           <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
             {tile.name}
-            {tile.isCreator ? ` · ${creatorLabel}` : ''}
           </Typography>
           {connecting && (
             <Typography variant="caption" sx={{ color: 'warning.light' }}>
               {connectingLabel}
             </Typography>
+          )}
+          {!connecting && tile.route && (
+            <Tooltip title={routeLabel(tile.route).hint}>
+              <BoxAny
+                component="span"
+                data-testid="room-call-route"
+                sx={{
+                  flex: 'none',
+                  px: 0.75,
+                  borderRadius: 2,
+                  fontSize: 11,
+                  lineHeight: '16px',
+                  textShadow: 'none',
+                  bgcolor: tile.route === 'relay' ? 'rgba(210, 140, 30, 0.9)' : 'rgba(46, 160, 67, 0.85)',
+                }}
+              >
+                {routeLabel(tile.route).label}
+              </BoxAny>
+            </Tooltip>
           )}
         </BoxAny>
       </BoxAny>
@@ -199,7 +216,7 @@ const CallChat: React.FC<{ fill: boolean }> = ({ fill }) => {
             }}
           >
             <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, opacity: 0.85 }}>
-              {m.self ? t('roomCall.you') : m.name} · {new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {m.name} · {new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </Typography>
             <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {m.text}
@@ -378,7 +395,10 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
 
   const roomId = call.roomId;
   const unread = chatOpen ? 0 : call.messages.filter((m) => !m.self && m.id > seen).length;
-  const tileLabels = { creatorLabel: t('roomCall.creator'), connectingLabel: t('roomCall.connecting') };
+  const tileLabels = {
+    connectingLabel: t('roomCall.connecting'),
+    routeLabel: (route: RoomRoute) => ({ label: t(`roomCall.${route}`), hint: t(`roomCall.${route}Hint`) }),
+  };
   const tiles: TileModel[] = [
     {
       key: SELF_TILE,
@@ -386,7 +406,6 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
       name: `${call.selfName} (${t('roomCall.you')})`,
       stream: call.localStream,
       self: true,
-      isCreator: call.isCreator,
       audioEnabled: call.audioEnabled && !!call.localStream?.getAudioTracks().length,
       videoEnabled: call.videoEnabled && !!call.localStream?.getVideoTracks().length,
     },
@@ -397,7 +416,7 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
       name: peer.name,
       stream: peer.stream,
       self: false,
-      isCreator: peer.isCreator,
+      route: peer.route,
       audioEnabled: peer.audioEnabled,
       videoEnabled: peer.videoEnabled,
       connectionState: peer.connectionState,
@@ -525,12 +544,6 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
           <Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', flexShrink: 0 }} data-testid="room-call-title">
             {t('roomCall.title').replace('{room}', roomId)}
           </Typography>
-          {call.token && (
-            <Typography variant="caption" color="text.secondary" noWrap sx={{ fontFamily: 'monospace', minWidth: 0 }}>
-              {t('roomCall.tokenLabel').replace('{token}', call.token)}
-            </Typography>
-          )}
-          {call.isCreator && <Chip size="small" label={t('roomCall.creator')} />}
           <BoxAny sx={{ flex: 1 }} />
           <ToggleButtonGroup
             size="small"
