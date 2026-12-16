@@ -4133,12 +4133,13 @@ interface LanguageContextValue {
 
 const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
 
-export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const LanguageProvider: React.FC<{ children: React.ReactNode; fixedLanguage?: Language }> = ({ children, fixedLanguage }) => {
   const [language, setLanguage] = useState<Language>(
-    (localStorage.getItem('language') as Language) || 'zh'
+    fixedLanguage ?? ((localStorage.getItem('language') as Language) || 'zh')
   );
 
   const toggleLanguage = () => {
+    if (fixedLanguage) return;
     const next = language === 'en' ? 'zh' : 'en';
     setLanguage(next);
     localStorage.setItem('language', next);

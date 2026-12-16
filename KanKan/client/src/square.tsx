@@ -9,7 +9,7 @@ document.title = 'KanKan Square';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <LanguageProvider>
+    <LanguageProvider fixedLanguage="en">
       <SquarePage />
       <RoomCallHost initialExpanded />
     </LanguageProvider>
