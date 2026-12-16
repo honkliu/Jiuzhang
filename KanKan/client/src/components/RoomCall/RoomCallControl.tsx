@@ -106,7 +106,7 @@ export const RoomCallControl: React.FC = () => {
           onChange={(event) => setRoomId(sanitize(event.target.value, 6))}
           placeholder={t('roomCall.roomId')}
           disabled={busy}
-          inputProps={{ 'aria-label': t('roomCall.roomId'), 'data-testid': 'room-call-room', maxLength: 6, spellCheck: false }}
+          inputProps={{ 'aria-label': t('roomCall.roomId'), 'data-testid': 'room-call-room', spellCheck: false }}
           sx={{ ...inputSx, width: 84 }}
         />
       </Tooltip>
@@ -115,7 +115,7 @@ export const RoomCallControl: React.FC = () => {
         onChange={(event) => setToken(sanitize(event.target.value, 4))}
         placeholder={t('roomCall.token')}
         disabled={busy}
-        inputProps={{ 'aria-label': t('roomCall.token'), 'data-testid': 'room-call-token', maxLength: 4, spellCheck: false }}
+        inputProps={{ 'aria-label': t('roomCall.token'), 'data-testid': 'room-call-token', spellCheck: false }}
         sx={{ ...inputSx, width: 60 }}
       />
       <Button

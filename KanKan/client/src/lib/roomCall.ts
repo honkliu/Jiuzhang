@@ -77,8 +77,57 @@ export interface RoomCallSnapshot {
   /** Set when the camera/microphone could not be opened; the call continues receive-only. */
   mediaIssue: MediaIssue;
   participants: RoomParticipant[];
+  /** Text sent during this call, oldest first. Never stored; gone when the call ends. */
+  messages: RoomChatMessage[];
   /** Why the last call ended unexpectedly. */
   endedReason: RoomCallErrorCode | null;
+}
+
+export interface RoomChatMessage {
+  id: number;
+  fromId: string | null;
+  name: string;
+  text: string;
+  at: number;
+  self: boolean;
+}
+
+export const MAX_CHAT_TEXT = 2000;
+const MAX_CHAT_MESSAGES = 200;
+const LEAVE_TIMEOUT_MS = 1000;
+
+/** How a call shows its participants: all equal, one large with the rest small, or one only. */
+export type RoomLayout = 'grid' | 'speaker' | 'solo';
+export const ROOM_LAYOUTS: readonly RoomLayout[] = ['grid', 'speaker', 'solo'];
+/** Tile key of the local participant in layout decisions. */
+export const SELF_TILE = 'self';
+
+/** The tile shown large: the pinned one while it is still there, else the first other participant, else yourself. */
+export function mainTile(peerIds: readonly string[], pinned: string | null): string {
+  if (pinned && (pinned === SELF_TILE || peerIds.includes(pinned))) return pinned;
+  return peerIds[0] ?? SELF_TILE;
+}
+
+/** Shape of a tile in the equal layout (a camera picture is shown whole inside it). */
+export const TILE_ASPECT = 4 / 3;
+
+export interface GridFit {
+  cols: number;
+  rows: number;
+  tileWidth: number;
+  tileHeight: number;
+}
+
+/** The column count that shows `count` equal tiles as large as possible in a `width`×`height` box. */
+export function fitGrid(count: number, width: number, height: number, gap = 8, aspect = TILE_ASPECT): GridFit {
+  const n = Math.max(1, Math.floor(count));
+  let best: GridFit = { cols: 1, rows: n, tileWidth: 0, tileHeight: 0 };
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const tileWidth = Math.floor(Math.min((width - gap * (cols - 1)) / cols, ((height - gap * (rows - 1)) / rows) * aspect));
+    if (tileWidth > best.tileWidth) best = { cols, rows, tileWidth, tileHeight: Math.floor(tileWidth / aspect) };
+  }
+  return best;
 }
 
 export interface RoomCallOptions {
@@ -114,6 +163,7 @@ type SignalPayload =
 interface PeerEntry {
   info: RoomParticipant;
   pc: RTCPeerConnection | null;
+  chat: RTCDataChannel | null;
   initiator: boolean;
   pendingCandidates: RTCIceCandidateInit[];
   queue: Promise<void>;
@@ -133,6 +183,7 @@ export const initialSnapshot: RoomCallSnapshot = {
   videoEnabled: true,
   mediaIssue: null,
   participants: [],
+  messages: [],
   endedReason: null,
 };
 
@@ -147,6 +198,7 @@ export class RoomCall {
   private joinArgs: { roomId: string; token: string; name: string } | null = null;
   /** Bumped on every join/leave so stale async work can tell it has been superseded. */
   private generation = 0;
+  private messageSeq = 0;
 
   constructor(options: RoomCallOptions) {
     this.hubUrl = options.hubUrl;
@@ -214,6 +266,33 @@ export class RoomCall {
 
   setVideoEnabled(enabled: boolean): void {
     this.setTrackEnabled('video', enabled);
+  }
+
+  /**
+   * Send a text message to everyone in the call, straight over each peer connection.
+   * Returns false when there was nothing to send or nobody to send it to yet.
+   */
+  sendMessage(text: string): boolean {
+    const body = text.trim().slice(0, MAX_CHAT_TEXT);
+    if (!body || this.snapshot.status !== 'joined') return false;
+    const wire = JSON.stringify({ type: 'chat', text: body });
+    let sent = false;
+    for (const entry of this.peers.values()) {
+      if (entry.chat?.readyState !== 'open') continue;
+      try {
+        entry.chat.send(wire);
+        sent = true;
+      } catch (error) {
+        console.warn('[roomCall] chat send failed', entry.info.id, error);
+      }
+    }
+    if (sent) this.addMessage(this.snapshot.selfId, this.snapshot.selfName, body, true);
+    return sent;
+  }
+
+  private addMessage(fromId: string | null, name: string, text: string, self: boolean) {
+    const message: RoomChatMessage = { id: ++this.messageSeq, fromId, name, text, at: Date.now(), self };
+    this.update({ messages: [...this.snapshot.messages, message].slice(-MAX_CHAT_MESSAGES) });
   }
 
   private setTrackEnabled(kind: 'audio' | 'video', enabled: boolean) {
@@ -301,6 +380,7 @@ export class RoomCall {
           videoEnabled: true,
         },
         pc: null,
+        chat: null,
         initiator,
         pendingCandidates: [],
         queue: Promise.resolve(),
@@ -346,6 +426,23 @@ export class RoomCall {
     };
 
     entry.pc = pc;
+    // Both sides create the same pre-agreed channel, so it needs no extra signaling.
+    const chat = pc.createDataChannel('chat', { negotiated: true, id: 0 });
+    chat.onmessage = (event) => {
+      if (this.peers.get(peerId) !== entry || entry.chat !== chat || typeof event.data !== 'string') return;
+      if (event.data.length > MAX_CHAT_TEXT * 8) return;
+      let data: unknown;
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      const message = data as { type?: unknown; text?: unknown };
+      if (message?.type !== 'chat' || typeof message.text !== 'string') return;
+      const text = message.text.trim().slice(0, MAX_CHAT_TEXT);
+      if (text) this.addMessage(peerId, entry.info.name, text, false);
+    };
+    entry.chat = chat;
     return pc;
   }
 
@@ -441,6 +538,7 @@ export class RoomCall {
     const entry = this.peers.get(peerId);
     if (!entry) return;
     this.peers.delete(peerId);
+    entry.chat?.close();
     entry.pc?.close();
     entry.info.stream.getTracks().forEach((t) => t.stop());
     this.emitParticipants();
@@ -458,7 +556,12 @@ export class RoomCall {
     this.closeAllPeers();
     stopStream(this.snapshot.localStream);
     this.update({ ...initialSnapshot, endedReason: reason });
-    if (hub) await hub.stop().catch(() => undefined);
+    if (!hub) return;
+    // Say goodbye explicitly so the others drop us at once, whatever happens to the socket.
+    if (hub.state === signalR.HubConnectionState.Connected) {
+      await Promise.race([hub.invoke('Leave').catch(() => undefined), new Promise((r) => setTimeout(r, LEAVE_TIMEOUT_MS))]);
+    }
+    await hub.stop().catch(() => undefined);
   }
 
   private emitParticipants() {
