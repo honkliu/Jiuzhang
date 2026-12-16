@@ -17,6 +17,8 @@ namespace KanKan.API.Tests.RoomCall;
 public sealed class RoomHubTests : IAsyncLifetime
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    private const string TurnSecret = "test-secret";
+    private static readonly string[] TurnUrls = { "turn:turn.example:3478?transport=udp" };
     private WebApplication _app = null!;
     private readonly List<RoomClient> _clients = new();
 
@@ -26,7 +28,8 @@ public sealed class RoomHubTests : IAsyncLifetime
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Services.AddSignalR();
-        builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new RoomCallOptions { MaxMembers = 3 }));
+        builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(
+            new RoomCallOptions { MaxMembers = 3, TurnUrls = TurnUrls, TurnSecret = TurnSecret }));
         builder.Services.AddSingleton<RoomRegistry>();
         _app = builder.Build();
         _app.MapHub<RoomHub>("/hub/room");
@@ -158,6 +161,36 @@ public sealed class RoomHubTests : IAsyncLifetime
         await alice.PeerJoined.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
         Assert.True((await alice.JoinAsync("other1", "", "Alice")).Ok);
         Assert.Equal(a.SelfId, await bob.PeerLeft.Reader.ReadAsync().AsTask().WaitAsync(Timeout));
+    }
+
+    [Fact]
+    public async Task JoinHandsOutTurnCredentialsThatCoturnCanVerify()
+    {
+        var alice = await ConnectAsync();
+        var bob = await ConnectAsync();
+        var before = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        var a = await alice.JoinAsync("turn1", "", "Alice");
+        var ice = Assert.Single(a.IceServers);
+        Assert.Equal(TurnUrls, ice.Urls);
+        var parts = ice.Username.Split(':');
+        Assert.Equal(a.SelfId, parts[1]);
+        Assert.InRange(long.Parse(parts[0]) - before, 12 * 3600 - 5, 12 * 3600 + 5);
+        var expected = Convert.ToBase64String(System.Security.Cryptography.HMACSHA1.HashData(
+            System.Text.Encoding.UTF8.GetBytes(TurnSecret), System.Text.Encoding.UTF8.GetBytes(ice.Username)));
+        Assert.Equal(expected, ice.Credential);
+
+        Assert.NotEqual(ice.Username, Assert.Single((await bob.JoinAsync("turn1", "", "Bob")).IceServers).Username);
+        Assert.Empty((await bob.JoinAsync("turn1", "nope", "Bob")).IceServers);
+    }
+
+    [Fact]
+    public void TurnIsOffWithoutUrlsOrSecret()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Assert.Empty(TurnCredentials.For(new RoomCallOptions(), "m", now));
+        Assert.Empty(TurnCredentials.For(new RoomCallOptions { TurnUrls = TurnUrls }, "m", now));
+        Assert.Empty(TurnCredentials.For(new RoomCallOptions { TurnSecret = TurnSecret }, "m", now));
     }
 
     private sealed class RoomClient : IAsyncDisposable
