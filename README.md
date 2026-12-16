@@ -8,7 +8,7 @@
 ## Command
 
 > git config --global credential.helper store 
->
+》
 > git add createfs.sh scp.sh ssh-set.sh
 > 
 > git status

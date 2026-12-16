@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { RoomCallControl } from '@/components/RoomCall/RoomCallControl';
 import {
   Box,
   AppBar,
@@ -2725,6 +2726,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
           </BoxAny>
 
           <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, ml: 1 }}>
+            <RoomCallControl />
             {/* Agent mode indicator */}
             {displayParticipant?.userId === WA_USER_ID && (
               <Chip

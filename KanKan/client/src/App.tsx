@@ -21,6 +21,7 @@ import { LanguageProvider } from './i18n/LanguageContext';
 import { SettingsProvider } from './settings/SettingsContext';
 import { SkinProvider } from './skins/SkinContext';
 import { setAuth } from './store/authSlice';
+import { RoomCallHost } from './components/RoomCall/RoomCallHost';
 
 const GamesPage = React.lazy(() => import('./components/Games/GamesPage'));
 const HelpPage = React.lazy(() => import('./components/Help/HelpPage'));
@@ -256,6 +257,7 @@ function App() {
               <Route path="/" element={<Navigate to="/login" replace />} />
               <Route path="*" element={<Navigate to="/login" replace />} />
               </Routes>
+              <RoomCallHost />
             </BrowserRouter>
           </SkinProvider>
         </LanguageProvider>

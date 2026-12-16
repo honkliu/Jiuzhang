@@ -195,6 +195,8 @@ builder.Services.AddCors(options =>
 
 // Add SignalR
 builder.Services.AddSignalR();
+builder.Services.Configure<RoomCallOptions>(builder.Configuration.GetSection(RoomCallOptions.SectionName));
+builder.Services.AddSingleton<KanKan.API.Services.RoomCall.RoomRegistry>();
 
 // Register repositories and services
 builder.Services.AddSingleton<MongoAccessConfigService>();
@@ -332,6 +334,7 @@ app.MapControllers();
 
 // Map SignalR hubs
 app.MapHub<ChatHub>("/hub/chat");
+app.MapHub<RoomHub>("/hub/room");
 KanKan.API.Services.Homm.HommServiceCollectionExtensions.MapHomm(app);
 KanKan.API.Services.Mirror.MirrorServiceCollectionExtensions.MapMirror(app);
 

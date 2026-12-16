@@ -1,0 +1,8 @@
+Config/shang.json
+Runs/*.jsonl
+Index/*
+Library/*
+Knowledge/categories/*
+Knowledge/generated/*
+.tmp
+

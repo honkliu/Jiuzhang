@@ -10,6 +10,7 @@ A full-stack real-time messaging application built with React, .NET Core, Signal
 - ✅ Message delivery status and read receipts
 - ✅ Typing indicators
 - ✅ User online/offline status
+- ✅ Room calls: anonymous multi-party video/audio (WebRTC mesh); see [Room calls](#-room-calls)
 
 ### Planned Features
 - Group chats with admin management
@@ -18,7 +19,6 @@ A full-stack real-time messaging application built with React, .NET Core, Signal
 - Contact management with friend requests
 - User profiles and settings
 - Social timeline (Moments)
-- Voice/video calls (WebRTC)
 - Push notifications
 
 ## 📋 Tech Stack
@@ -510,18 +510,27 @@ See [Architecture.md](Architecture.md) for detailed data models.
 - `POST /api/media/upload` - Upload file
 - `GET /api/media/{fileId}` - Get file
 
+## 📹 Room calls
+
+Agree on a call in chat, then use the room box in the chat header: leave the room id empty and click **加入 / Join** to create a 6-character room, or type a room id someone sent you. An optional token (≤4 lowercase letters/digits) locks the room: the first person in sets it and becomes the creator, and later joiners must use the same token. Everyone in a room is connected to everyone else (full mesh, up to `RoomCall:MaxMembers`, default 6). The call window floats over every page, so navigating doesn't end the call.
+
+- **Signaling:** anonymous SignalR hub `/hub/room` (`server/Hubs/RoomHub.cs`, no login). Methods: `Join(roomId, token, name)` → `{ok, error, roomId, selfId, isCreator, peers}`, `Relay(toPeerId, payload)`, `Leave()`. Events: `PeerJoined`, `PeerLeft`, `Signal`. Rooms exist only in memory (`Services/RoomCall/RoomRegistry.cs`) and disappear when empty. The server only relays SDP/ICE between members of the same room.
+- **Media:** peer-to-peer WebRTC with Google STUN and no TURN. Peers behind symmetric NATs may fail to connect.
+- **Client:** `client/src/lib/roomCall.ts` is a framework-free library. It is shared verbatim with River (ai-browser `ui/src/lib/roomCall.ts`), so keep both copies identical. The UI is in `components/RoomCall/` (`RoomCallControl` in the chat header, `RoomCallHost` floating window).
+- Production needs the reverse proxy to forward `/hub*` WebSockets (Caddy already does).
+
 ## 🧪 Testing
 
 ```bash
-# Run backend tests
-cd server
-dotnet test
+# Run backend tests (includes the room-call hub/registry tests)
+dotnet test tests/KanKan.API.Tests
 
 # Run frontend tests
 cd client
 npm test
 
-# Run E2E tests
+# Run E2E tests (Playwright, fake camera/microphone; needs the API on :5001 and
+# `npx vite --port 5173 --strictPort` running; KANKAN_E2E_URL overrides the URL)
 npm run test:e2e
 ```
 
