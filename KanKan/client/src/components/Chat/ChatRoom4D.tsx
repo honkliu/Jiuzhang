@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Box, CircularProgress, IconButton, Tooltip, useMediaQuery, useTheme } from '@mui/material';
-import { ChevronLeft, ChevronRight, Brush as BrushIcon, BrokenImage as BrokenImageIcon, History as HistoryIcon } from '@mui/icons-material';
+import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, TextField, Tooltip, useMediaQuery, useTheme } from '@mui/material';
+import { ChevronLeft, ChevronRight, Brush as BrushIcon, BrokenImage as BrokenImageIcon, History as HistoryIcon, EditNote as EditNoteIcon } from '@mui/icons-material';
 import { keyframes } from '@emotion/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -261,64 +261,64 @@ const buildPanels = (messages: Message[], rightUserId?: string): ComicPanel[] =>
 type Setting = 'indoor' | 'outdoor';
 
 const SCENE_LOCATIONS: Array<{ pattern: RegExp; location: string; setting: Setting }> = [
-  { pattern: /雨|下雨|伞|\b(?:rain|umbrella)/gi, location: 'a cozy cafe by a large rainy window', setting: 'indoor' },
-  { pattern: /咖啡|拿铁|奶茶|\b(?:cafe|coffee|latte|tea)/gi, location: 'a small quiet cafe with a window and a round table', setting: 'indoor' },
-  { pattern: /做饭|厨房|菜|煮|炒|\b(?:cook|kitchen|recipe)/gi, location: 'a bright home kitchen with simple shelves', setting: 'indoor' },
-  { pattern: /吃饭|餐厅|饭店|火锅|晚餐|午饭|\b(?:dinner|lunch|restaurant)/gi, location: 'a simple neighborhood restaurant', setting: 'indoor' },
-  { pattern: /公园|散步|跑步|花|树|\b(?:park|walk|jog)/gi, location: 'a quiet park path with a few trees', setting: 'outdoor' },
-  { pattern: /海|沙滩|\b(?:beach|sea|ocean)/gi, location: 'a calm beach with a soft horizon line', setting: 'outdoor' },
-  { pattern: /学校|上课|老师|作业|考试|教室|\b(?:school|class|homework|exam|teacher)/gi, location: 'a sunny school classroom', setting: 'indoor' },
-  { pattern: /公司|上班|开会|老板|加班|同事|\b(?:office|meeting|work|boss)/gi, location: 'a bright modern office by a window', setting: 'indoor' },
-  { pattern: /地铁|公交|车站|火车|机场|\b(?:subway|bus|train|station|airport)/gi, location: 'a quiet train station platform', setting: 'outdoor' },
-  { pattern: /商场|超市|买|逛街|\b(?:shop|store|mall|buy)/gi, location: 'a small neighborhood shop street', setting: 'outdoor' },
-  { pattern: /书|图书馆|\b(?:library|book)/gi, location: 'a calm library with tall bookshelves', setting: 'indoor' },
-  { pattern: /借|盐|门|邻居|敲|\b(?:borrow|door|neighbor|knock)/gi, location: 'the doorway of a small apartment', setting: 'indoor' },
-  { pattern: /晚安|睡|夜|星|月亮|\b(?:night|sleep|star|moon)/gi, location: 'a quiet street at dusk under soft streetlights', setting: 'outdoor' },
+  { pattern: /雨|下雨|伞|\b(?:rain|umbrella)/gi, location: '一家温馨的咖啡馆，靠着一扇挂着雨滴的大窗户', setting: 'indoor' },
+  { pattern: /咖啡|拿铁|奶茶|\b(?:cafe|coffee|latte|tea)/gi, location: '一家安静的小咖啡馆，有窗户和一张圆桌', setting: 'indoor' },
+  { pattern: /做饭|厨房|菜|煮|炒|\b(?:cook|kitchen|recipe)/gi, location: '明亮的家庭厨房，有简单的置物架', setting: 'indoor' },
+  { pattern: /吃饭|餐厅|饭店|火锅|晚餐|午饭|\b(?:dinner|lunch|restaurant)/gi, location: '一家朴素的街坊小饭馆', setting: 'indoor' },
+  { pattern: /公园|散步|跑步|花|树|\b(?:park|walk|jog)/gi, location: '公园里一条安静的小路，旁边有几棵树', setting: 'outdoor' },
+  { pattern: /海|沙滩|\b(?:beach|sea|ocean)/gi, location: '平静的海滩，远处是柔和的海平线', setting: 'outdoor' },
+  { pattern: /学校|上课|老师|作业|考试|教室|\b(?:school|class|homework|exam|teacher)/gi, location: '阳光充足的学校教室', setting: 'indoor' },
+  { pattern: /公司|上班|开会|老板|加班|同事|\b(?:office|meeting|work|boss)/gi, location: '明亮的现代办公室，靠着窗户', setting: 'indoor' },
+  { pattern: /地铁|公交|车站|火车|机场|\b(?:subway|bus|train|station|airport)/gi, location: '安静的火车站站台', setting: 'outdoor' },
+  { pattern: /商场|超市|买|逛街|\b(?:shop|store|mall|buy)/gi, location: '一条街坊小商店街', setting: 'outdoor' },
+  { pattern: /书|图书馆|\b(?:library|book)/gi, location: '安静的图书馆，有高高的书架', setting: 'indoor' },
+  { pattern: /借|盐|门|邻居|敲|\b(?:borrow|door|neighbor|knock)/gi, location: '一间小公寓的门口', setting: 'indoor' },
+  { pattern: /晚安|睡|夜|星|月亮|\b(?:night|sleep|star|moon)/gi, location: '黄昏时安静的街道，路灯发出柔和的光', setting: 'outdoor' },
 ];
-const DEFAULT_LOCATION = { location: 'a cozy, bright everyday apartment living room with a window', setting: 'indoor' as Setting };
+const DEFAULT_LOCATION = { location: '温馨明亮的日常公寓客厅，有一扇窗户', setting: 'indoor' as Setting };
 /** Calm places a conversation can drift to when the dialogue names none. */
 const WANDER_LOCATIONS: Array<{ location: string; setting: Setting }> = [
   DEFAULT_LOCATION,
-  { location: 'a quiet park path with a few trees', setting: 'outdoor' },
-  { location: 'a small quiet cafe with a window and a round table', setting: 'indoor' },
-  { location: 'a sunny apartment balcony with a few potted plants', setting: 'outdoor' },
-  { location: 'a quiet tree-lined street with low houses', setting: 'outdoor' },
-  { location: 'a riverside walkway with a simple railing', setting: 'outdoor' },
+  { location: '公园里一条安静的小路，旁边有几棵树', setting: 'outdoor' },
+  { location: '一家安静的小咖啡馆，有窗户和一张圆桌', setting: 'indoor' },
+  { location: '阳光充足的公寓阳台，摆着几盆绿植', setting: 'outdoor' },
+  { location: '一条安静的林荫街道，两旁是低矮的房子', setting: 'outdoor' },
+  { location: '河边的步道，有简单的栏杆', setting: 'outdoor' },
 ];
 
 const POSES: Array<{ id: string; text: string; where?: Setting }> = [
-  { id: 'gesture', text: 'leaning forward a little, one hand gesturing while talking' },
-  { id: 'chin', text: 'resting the chin on one hand, listening' },
-  { id: 'arms', text: 'arms loosely crossed, relaxed' },
-  { id: 'wave', text: 'waving one hand' },
-  { id: 'head', text: 'one hand rubbing the back of the head' },
-  { id: 'point', text: 'pointing to the side with one finger' },
-  { id: 'pockets', text: 'hands in the pockets, half turned', where: 'outdoor' },
-  { id: 'lean', text: 'leaning against a wall or window frame' },
-  { id: 'sit', text: 'sitting at a table, both forearms resting on it', where: 'indoor' },
-  { id: 'phone', text: 'looking up from a phone held in one hand' },
-  { id: 'thumb', text: 'giving a small thumbs-up' },
+  { id: 'gesture', text: '身体微微前倾，边说话边用一只手比划' },
+  { id: 'chin', text: '一只手托着下巴，在认真听' },
+  { id: 'arms', text: '双臂松松地抱在胸前，很放松' },
+  { id: 'wave', text: '挥着一只手打招呼' },
+  { id: 'head', text: '一只手挠着后脑勺' },
+  { id: 'point', text: '用一根手指指向旁边' },
+  { id: 'pockets', text: '双手插在口袋里，半侧着身', where: 'outdoor' },
+  { id: 'lean', text: '靠在墙边或窗框上' },
+  { id: 'sit', text: '坐在桌前，两只小臂搭在桌面上', where: 'indoor' },
+  { id: 'phone', text: '一只手拿着手机，正从手机上抬起头' },
+  { id: 'thumb', text: '竖起一个小小的大拇指' },
 ];
 
 /** Framing ids; `FRAMING_TEXT` spells each one out so the model actually follows it. */
 const FRAMINGS = ['chest-up', 'waist-up', 'three-quarter', 'full-body'];
 const FRAMING_TEXT: Record<string, string> = {
-  'chest-up': 'chest-up close shot',
-  'waist-up': 'waist-up shot',
-  'three-quarter': 'three-quarter body shot, from head to knees',
-  'full-body': 'full body shot from head to feet with the shoes visible, a little more of the place around',
+  'chest-up': '胸部以上的近景',
+  'waist-up': '腰部以上的中景',
+  'three-quarter': '七分身，从头到膝盖',
+  'full-body': '全身，从头到脚，能看到鞋子，周围的环境多露出一些',
 };
 const framingText = (framing: string) => FRAMING_TEXT[framing] ?? framing;
 
 /** Two-person shots; the left person always stays left and the right person right, matching the bubbles. */
 const STAGINGS: Array<{ id: string; text: string; where?: Setting }> = [
-  { id: 'face', text: 'standing face to face at a comfortable distance, turned toward each other, talking with natural hand gestures' },
-  { id: 'sit-side', text: 'sitting side by side on a simple bench, sofa or low step that fits the place, half turned toward each other' },
-  { id: 'walk', text: 'walking side by side, the left person half a step ahead and looking back over the shoulder at the right person', where: 'outdoor' },
-  { id: 'lean', text: 'both leaning back against a low railing, counter or wall, standing close and half turned toward each other' },
-  { id: 'table', text: 'both sitting across a small table from each other, turned toward each other', where: 'indoor' },
-  { id: 'point', text: 'standing close, the left person pointing at something while the right person turns to look' },
-  { id: 'selfie', text: 'standing shoulder to shoulder, the left person holding up a phone to take a selfie of them both' },
+  { id: 'face', text: '两人面对面站着，保持舒适的距离，彼此转向对方，说话时带着自然的手势' },
+  { id: 'sit-side', text: '两人并排坐在与场景相符的长椅、沙发或矮台阶上，半侧身朝向对方' },
+  { id: 'walk', text: '两人并肩走着，左边的人领先半步，回头越过肩膀看着右边的人', where: 'outdoor' },
+  { id: 'lean', text: '两人都背靠着矮栏杆、台面或墙，站得很近，半侧身朝向对方' },
+  { id: 'table', text: '两人隔着一张小桌子相对而坐，彼此转向对方', where: 'indoor' },
+  { id: 'point', text: '两人站得很近，左边的人指着某样东西，右边的人转头去看' },
+  { id: 'selfie', text: '两人肩并肩站着，左边的人举起手机给两人自拍' },
 ];
 /** Chance that a new take is two separate portraits instead of one picture of both people. */
 const PORTRAITS_SHOT_CHANCE = 0.3;
@@ -326,35 +326,35 @@ const PORTRAITS_SHOT_CHANCE = 0.3;
 const PORTRAITS_SHOT_REPEAT_CHANCE = 0.12;
 
 const PROP_RULES: Array<{ pattern: RegExp; prop: string }> = [
-  { pattern: /咖啡|拿铁|奶茶|\b(?:coffee|latte|tea)/i, prop: 'a paper coffee cup' },
-  { pattern: /雨|伞|\b(?:rain|umbrella)/i, prop: 'a folded umbrella' },
-  { pattern: /手机|照片|视频|截图|微信|\b(?:phone|photo|video)/i, prop: 'a phone in one hand' },
-  { pattern: /礼物|生日|\b(?:gift|present|birthday)/i, prop: 'a small wrapped gift box' },
-  { pattern: /花|\b(?:flower)/i, prop: 'a few flowers' },
-  { pattern: /书|作业|\b(?:book|homework)/i, prop: 'a book' },
-  { pattern: /盐|借|\b(?:salt|borrow)/i, prop: 'a small jar of salt' },
-  { pattern: /猫|\b(?:cat)/i, prop: 'a small cat nearby' },
-  { pattern: /狗|\b(?:dog|puppy)/i, prop: 'a small dog nearby' },
-  { pattern: /吃|饭|零食|饿|\b(?:eat|food|snack|hungry)/i, prop: 'a small bag of snacks' },
-  { pattern: /买|超市|商场|\b(?:shop|buy|mall)/i, prop: 'a paper shopping bag' },
-  { pattern: /旅行|行李|出差|\b(?:travel|trip|luggage)/i, prop: 'a small suitcase' },
+  { pattern: /咖啡|拿铁|奶茶|\b(?:coffee|latte|tea)/i, prop: '一个纸咖啡杯' },
+  { pattern: /雨|伞|\b(?:rain|umbrella)/i, prop: '一把收起的雨伞' },
+  { pattern: /手机|照片|视频|截图|微信|\b(?:phone|photo|video)/i, prop: '手里拿着一部手机' },
+  { pattern: /礼物|生日|\b(?:gift|present|birthday)/i, prop: '一个包装好的小礼物盒' },
+  { pattern: /花|\b(?:flower)/i, prop: '几枝花' },
+  { pattern: /书|作业|\b(?:book|homework)/i, prop: '一本书' },
+  { pattern: /盐|借|\b(?:salt|borrow)/i, prop: '一小罐盐' },
+  { pattern: /猫|\b(?:cat)/i, prop: '旁边有一只小猫' },
+  { pattern: /狗|\b(?:dog|puppy)/i, prop: '旁边有一只小狗' },
+  { pattern: /吃|饭|零食|饿|\b(?:eat|food|snack|hungry)/i, prop: '一小袋零食' },
+  { pattern: /买|超市|商场|\b(?:shop|buy|mall)/i, prop: '一个纸质购物袋' },
+  { pattern: /旅行|行李|出差|\b(?:travel|trip|luggage)/i, prop: '一个小行李箱' },
 ];
 const AMBIENT_PROPS = [
-  'a tote bag over one shoulder',
-  'a paper cup',
-  'a small potted plant nearby',
-  'a scarf loosely around the neck',
-  'headphones around the neck',
-  'a notebook',
+  '单肩背着一个帆布袋',
+  '一个纸杯',
+  '旁边有一小盆绿植',
+  '脖子上松松地围着一条围巾',
+  '脖子上挂着一副耳机',
+  '一个笔记本',
 ];
 
 const MOOD_RULES: Array<{ pattern: RegExp; mood: string }> = [
-  { pattern: /对不起|抱歉|不好意思|\b(?:sorry)/i, mood: 'apologetic, a sheepish smile' },
-  { pattern: /难过|累|哭|烦|唉|\b(?:sad|tired|upset)/i, mood: 'a bit tired and down' },
-  { pattern: /生气|讨厌|哼|\b(?:angry|annoyed)/i, mood: 'playfully pouting, mock-annoyed' },
-  { pattern: /哈哈|笑|😂|😄|🤣|\b(?:haha|lol)/i, mood: 'cheerful, laughing' },
-  { pattern: /谢谢|感谢|喜欢|爱|想你|❤|\b(?:thanks|love|miss you)/i, mood: 'warm and a little shy, soft smile' },
-  { pattern: /真的吗|什么？|啊？|天哪|！！|\b(?:really|wow)/i, mood: 'surprised, eyebrows raised' },
+  { pattern: /对不起|抱歉|不好意思|\b(?:sorry)/i, mood: '带着歉意，不好意思地笑着' },
+  { pattern: /难过|累|哭|烦|唉|\b(?:sad|tired|upset)/i, mood: '有点疲惫和低落' },
+  { pattern: /生气|讨厌|哼|\b(?:angry|annoyed)/i, mood: '俏皮地嘟着嘴，假装生气' },
+  { pattern: /哈哈|笑|😂|😄|🤣|\b(?:haha|lol)/i, mood: '开心，正在笑' },
+  { pattern: /谢谢|感谢|喜欢|爱|想你|❤|\b(?:thanks|love|miss you)/i, mood: '温暖又有点害羞，浅浅地微笑' },
+  { pattern: /真的吗|什么？|啊？|天哪|！！|\b(?:really|wow)/i, mood: '惊讶，扬起眉毛' },
 ];
 
 interface PortraitShot {
@@ -374,6 +374,15 @@ interface SceneShot {
   framing?: string;
 }
 
+/** The full prompts for one shot: a pair shot has one picture, a portraits shot one per side. */
+type ScenePrompts = { pair: string } | { left: string; right: string };
+
+interface ScenePlan {
+  chatId: string;
+  shot: SceneShot;
+  prompts: ScenePrompts;
+}
+
 /** A background as this viewer sees it: the other person on the left. */
 interface ScenePortraits {
   left?: string;
@@ -390,10 +399,32 @@ const sceneFor = (background: ChatBackground | null, leftUserId?: string, rightU
   return left && right ? { left, right, at: background.at } : undefined;
 };
 
+/** Places stored on shots drawn before the prompts were written in Chinese. */
+const LEGACY_LOCATIONS: Record<string, string> = {
+  'a cozy cafe by a large rainy window': '一家温馨的咖啡馆，靠着一扇挂着雨滴的大窗户',
+  'a small quiet cafe with a window and a round table': '一家安静的小咖啡馆，有窗户和一张圆桌',
+  'a bright home kitchen with simple shelves': '明亮的家庭厨房，有简单的置物架',
+  'a simple neighborhood restaurant': '一家朴素的街坊小饭馆',
+  'a quiet park path with a few trees': '公园里一条安静的小路，旁边有几棵树',
+  'a calm beach with a soft horizon line': '平静的海滩，远处是柔和的海平线',
+  'a sunny school classroom': '阳光充足的学校教室',
+  'a bright modern office by a window': '明亮的现代办公室，靠着窗户',
+  'a quiet train station platform': '安静的火车站站台',
+  'a small neighborhood shop street': '一条街坊小商店街',
+  'a calm library with tall bookshelves': '安静的图书馆，有高高的书架',
+  'the doorway of a small apartment': '一间小公寓的门口',
+  'a quiet street at dusk under soft streetlights': '黄昏时安静的街道，路灯发出柔和的光',
+  'a cozy, bright everyday apartment living room with a window': '温馨明亮的日常公寓客厅，有一扇窗户',
+  'a sunny apartment balcony with a few potted plants': '阳光充足的公寓阳台，摆着几盆绿植',
+  'a quiet tree-lined street with low houses': '一条安静的林荫街道，两旁是低矮的房子',
+  'a riverside walkway with a simple railing': '河边的步道，有简单的栏杆',
+};
+
 /** The background's shot as this viewer sees it (the drawer's left may be our right). */
 const shotOf = (background: ChatBackground, leftUserId: string, chatId: string): SceneShot | undefined => {
-  const shot = background.shot ?? readJson<SceneShot>(shotsStorageKey(chatId))[String(background.at)];
-  if (!shot?.left || !shot?.right) return undefined;
+  const stored = background.shot ?? readJson<SceneShot>(shotsStorageKey(chatId))[String(background.at)];
+  if (!stored?.left || !stored?.right) return undefined;
+  const shot = { ...stored, location: LEGACY_LOCATIONS[stored.location] ?? stored.location };
   const swapped = Boolean(background.shot && background.shotLeft && background.shotLeft !== leftUserId);
   return swapped ? { ...shot, left: shot.right, right: shot.left } : shot;
 };
@@ -482,11 +513,13 @@ const directShot = (dialogue: string, previous?: SceneShot, current?: SceneShot)
 };
 
 const lightForHour = (hour: number) => {
-  if (hour >= 5 && hour < 10) return 'soft morning light';
-  if (hour >= 10 && hour < 16) return 'flat even daylight';
-  if (hour >= 16 && hour < 19) return 'warm late-afternoon light, still bright and airy';
-  return 'gentle evening lamp light, the paper still light and airy, not dark';
+  if (hour >= 5 && hour < 10) return '柔和的清晨光线';
+  if (hour >= 10 && hour < 16) return '平和均匀的日光';
+  if (hour >= 16 && hour < 19) return '温暖的午后斜阳，画面依然明亮通透';
+  return '柔和的傍晚灯光，纸面依然明亮通透，不要暗沉';
 };
+const DEFAULT_LIGHT = '平和均匀的日光';
+const DEFAULT_MOOD = '轻松友好';
 
 const buildPortraitPrompt = (panels: ComicPanel[], shot: SceneShot, side: Side) => {
   const lines = sideLines(panels, side);
@@ -496,37 +529,37 @@ const buildPortraitPrompt = (panels: ComicPanel[], shot: SceneShot, side: Side) 
   const prop = PROP_RULES.find((rule) => rule.pattern.test(lines))?.prop
     ?? PROP_RULES.find((rule) => rule.pattern.test(allLines))?.prop
     ?? (Math.random() < 0.5 ? pickRandom(AMBIENT_PROPS) : null);
-  const mood = MOOD_RULES.find((rule) => rule.pattern.test(lines))?.mood ?? 'relaxed and friendly';
+  const mood = MOOD_RULES.find((rule) => rule.pattern.test(lines))?.mood ?? DEFAULT_MOOD;
   const lastMessage = panels[panels.length - 1]?.turns.slice(-1)[0]?.messages.slice(-1)[0];
   const hour = new Date(lastMessage ? lastMessage.timestamp : Date.now()).getHours();
-  const light = Number.isFinite(hour) ? lightForHour(hour) : 'flat even daylight';
-  const facing = side === 'left' ? 'right' : 'left';
+  const light = Number.isFinite(hour) ? lightForHour(hour) : DEFAULT_LIGHT;
+  const facing = side === 'left' ? '右' : '左';
 
-  // Tested against Qwen Image 2.1 edit with a single avatar: the portrait keeps the face, obeys the
-  // pose/prop lines, and the vignette dissolves into white paper, so it sits on the page without a frame.
+  // The pose/prop lines steer the picture; the vignette dissolves into white paper, so it sits on the
+  // page without a frame.
   return [
-    'Draw one hand-drawn panel from a quiet slice-of-life manga showing only the person from the reference image,',
-    `${framingText(portrait.framing)}, body turned slightly toward the ${facing} and looking toward the ${facing}`,
-    'as if talking with someone just outside the picture.',
-    `Setting: ${shot.location}, only lightly sketched behind them.`,
-    `Pose: ${pose.text}.`,
-    prop ? `Prop: ${prop}.` : '',
-    `Mood: ${mood}.`,
-    `Light: ${light}.`,
+    '画一格安静日常系漫画中的手绘画面，画面里只有参考图中的这个人，',
+    `${framingText(portrait.framing)}，身体微微转向${facing}边，目光看向${facing}边，`,
+    '像是在和画面外的某个人聊天。',
+    `场景：${shot.location}，背景只是淡淡地勾勒几笔。`,
+    `姿势：${pose.text}。`,
+    prop ? `道具：${prop}。` : '',
+    `情绪：${mood}。`,
+    `光线：${light}。`,
     // The lines only steer mood and props above; quoting them makes the model letter them into the picture.
-    'Style: crisp dark pencil outlines, fine graphite line art with visible pencil grain and light cross-hatching texture on hair and clothes,',
-    'soft colored-pencil tint with low saturation in white, pale gray, light beige and faded blue, airy white paper feel,',
-    'no dramatic shadows, no glossy, painterly or 3D rendering, not photorealistic.',
-    'Composition: the person in the middle of the picture filling most of it; the background is a soft vignette',
-    'that dissolves into plain blank white paper toward all four edges, no frame, no border, no panel lines.',
-    "Keep the person's face shape, hairstyle, hair color and signature accessories recognizable, drawn as a clean manga character.",
-    'No text, no letters, no speech bubbles, no captions, no watermark',
-  ].filter(Boolean).join(' ');
+    '画风：清晰的深色铅笔轮廓线，精细的石墨线稿，头发和衣服上有可见的铅笔颗粒和轻微的交叉排线质感，',
+    '柔和的彩色铅笔淡彩，低饱和度，以白色、浅灰、浅米色和褪色的蓝色为主，有通透的白纸感，',
+    '没有强烈的阴影，不要光泽感、厚涂或3D渲染，不要照片写实。',
+    '构图：人物位于画面中央，占据画面的大部分；背景是柔和的晕影，',
+    '向四边逐渐消散成空白的白纸，没有画框、没有边框、没有分格线。',
+    '保留这个人的脸型、发型、发色和标志性配饰，让人一眼认得出，画成干净的漫画角色。',
+    '不要文字、不要字母、不要对话气泡、不要说明文字、不要水印。',
+  ].filter(Boolean).join('');
 };
 
 const PAIR_PROP_RULES: Array<{ pattern: RegExp; prop: string }> = [
-  { pattern: /咖啡|拿铁|奶茶|\b(?:coffee|latte|tea)/i, prop: 'each holds a paper coffee cup' },
-  { pattern: /手机|照片|视频|截图|微信|\b(?:phone|photo|video)/i, prop: 'one of them shows the other something on a phone' },
+  { pattern: /咖啡|拿铁|奶茶|\b(?:coffee|latte|tea)/i, prop: '两人各拿着一个纸咖啡杯' },
+  { pattern: /手机|照片|视频|截图|微信|\b(?:phone|photo|video)/i, prop: '其中一人在给另一个人看手机上的东西' },
 ];
 
 const buildPairPrompt = (panels: ComicPanel[], shot: SceneShot, previous?: SceneShot) => {
@@ -534,41 +567,42 @@ const buildPairPrompt = (panels: ComicPanel[], shot: SceneShot, previous?: Scene
   const rightLines = sideLines(panels, 'right');
   const dialogue = `${leftLines} ${rightLines}`;
   const staging = STAGINGS.find((item) => item.id === shot.staging) ?? STAGINGS[0];
+  const single = PROP_RULES.find((rule) => rule.pattern.test(dialogue))?.prop
+    ?? (Math.random() < 0.5 ? pickRandom(AMBIENT_PROPS) : null);
   const prop = PAIR_PROP_RULES.find((rule) => rule.pattern.test(dialogue))?.prop
-    ?? PROP_RULES.find((rule) => rule.pattern.test(dialogue))?.prop.replace(/^a /, 'one of them has a ')
-    ?? (Math.random() < 0.5 ? `one of them has ${pickRandom(AMBIENT_PROPS)}` : null);
-  const mood = MOOD_RULES.find((rule) => rule.pattern.test(dialogue))?.mood ?? 'relaxed and friendly';
+    ?? (single ? `其中一人：${single}` : null);
+  const mood = MOOD_RULES.find((rule) => rule.pattern.test(dialogue))?.mood ?? DEFAULT_MOOD;
   const lastMessage = panels[panels.length - 1]?.turns.slice(-1)[0]?.messages.slice(-1)[0];
   const hour = new Date(lastMessage ? lastMessage.timestamp : Date.now()).getHours();
-  const light = Number.isFinite(hour) ? lightForHour(hour) : 'flat even daylight';
+  const light = Number.isFinite(hour) ? lightForHour(hour) : DEFAULT_LIGHT;
   const continuity = !previous
     ? ''
     : previous.location === shot.location
-      ? 'This is a later moment in the same place as before; they have moved and changed position.'
-      : 'This is a later moment of the same day; they have moved on to this new place.';
+      ? '这是同一个地方稍后的时刻，两人已经走动过，换了位置。'
+      : '这是同一天稍后的时刻，两人已经来到了这个新地方。';
 
-  // Tested against Qwen Image 2.1 edit with both avatars: faces kept, left/right kept, and the same
-  // white-paper vignette as the portraits so the picture sits on the page without a frame.
+  // Both avatars: faces kept, left/right kept, and the same white-paper vignette as the portraits so
+  // the picture sits on the page without a frame.
   return [
-    'Draw one hand-drawn panel from a quiet slice-of-life manga showing the person from the first reference image on the left',
-    'and the person from the second reference image on the right, together in one picture, talking to each other,',
-    `${framingText(shot.framing ?? 'waist-up')}.`,
-    `Setting: ${shot.location}, only lightly sketched behind them.`,
-    `Staging: ${staging.text}.`,
-    prop ? `Prop: ${prop}.` : '',
-    `Mood: ${mood}.`,
-    `Light: ${light}.`,
+    '画一格安静日常系漫画中的手绘画面，第一张参考图中的人在左边，',
+    '第二张参考图中的人在右边，两人同在一个画面里，正在彼此交谈，',
+    `${framingText(shot.framing ?? 'waist-up')}。`,
+    `场景：${shot.location}，背景只是淡淡地勾勒几笔。`,
+    `站位：${staging.text}。`,
+    prop ? `道具：${prop}。` : '',
+    `情绪：${mood}。`,
+    `光线：${light}。`,
     continuity,
     // The lines only steer mood and props above; quoting them makes the model letter them into the picture.
-    'Style: crisp dark pencil outlines, fine graphite line art with visible pencil grain and light cross-hatching texture on hair and clothes,',
-    'soft colored-pencil tint with low saturation in white, pale gray, light beige and faded blue, airy white paper feel,',
-    'no dramatic shadows, no glossy, painterly or 3D rendering, not photorealistic.',
-    'Composition: both people together in the middle of the picture filling most of it; the background is a soft vignette',
-    'that dissolves into plain blank white paper toward all four edges, no frame, no border, no panel lines.',
-    "Keep each person's face shape, hairstyle, hair color and signature accessories recognizable, drawn as clean manga characters.",
-    'The left person stays on the left side of the picture and the right person on the right side.',
-    'No text, no letters, no speech bubbles, no captions, no watermark',
-  ].filter(Boolean).join(' ');
+    '画风：清晰的深色铅笔轮廓线，精细的石墨线稿，头发和衣服上有可见的铅笔颗粒和轻微的交叉排线质感，',
+    '柔和的彩色铅笔淡彩，低饱和度，以白色、浅灰、浅米色和褪色的蓝色为主，有通透的白纸感，',
+    '没有强烈的阴影，不要光泽感、厚涂或3D渲染，不要照片写实。',
+    '构图：两人一起位于画面中央，占据画面的大部分；背景是柔和的晕影，',
+    '向四边逐渐消散成空白的白纸，没有画框、没有边框、没有分格线。',
+    '保留每个人的脸型、发型、发色和标志性配饰，让人一眼认得出，画成干净的漫画角色。',
+    '左边的人始终在画面左侧，右边的人始终在画面右侧。',
+    '不要文字、不要字母、不要对话气泡、不要说明文字、不要水印。',
+  ].filter(Boolean).join('');
 };
 
 const shotsStorageKey = (chatId: string) => `kankan.chat.4d.shots:${chatId}`;
@@ -1014,6 +1048,10 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  /** The scene prompt the user edited and saved; the next drawing in that chat uses it. */
+  const [savedPlan, setSavedPlan] = useState<ScenePlan | null>(null);
+  /** The scene prompt open in the editor. */
+  const [promptDraft, setPromptDraft] = useState<ScenePlan | null>(null);
   // Same list as the 3D room's history, minus the scene pictures that only feed the comic.
   const historyMessages = useMemo(() => messages.filter((message) => isRenderable(message) && !isDraft(message)), [messages]);
   const mentionableNames = useMemo(
@@ -1030,6 +1068,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
     setPendingState({ chatId, value: readPendingBackground(chatId) });
     setCurrentMessageId(null);
     setNotice(null);
+    setPromptDraft(null);
     pendingBackMessageIdRef.current = null;
   }, [chatId]);
 
@@ -1132,6 +1171,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   const panelBackground = panel ? backgroundAt(index) : null;
   const panelScene = sceneFor(panelBackground, leftParticipant?.userId, rightParticipant?.userId);
   const isGenerating = generatingChatId === chatId;
+  const hasSavedPrompt = savedPlan?.chatId === chatId;
 
   const goTo = useCallback((target: number) => {
     if (panels.length === 0) return;
@@ -1187,21 +1227,21 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [goNext, goPrev, lightbox]);
 
-  const generatePortraits = useCallback(async () => {
-    if (panels.length === 0 || generatingChatId) return;
+  /** Everything a new scene is drawn from; null (with a notice when useful) when one can't be drawn yet. */
+  const sceneContext = useCallback(() => {
+    if (panels.length === 0) return null;
     const leftAvatar = leftParticipant?.avatarUrl?.trim();
     const rightAvatar = rightParticipant?.avatarUrl?.trim();
     const leftUserId = leftParticipant?.userId;
     const rightUserId = rightParticipant?.userId;
     if (!leftAvatar || !rightAvatar || !leftUserId || !rightUserId) {
       showNotice(t('chat4d.avatarMissing'));
-      return;
+      return null;
     }
 
     // The scene is drawn from the lines up to the panel being viewed, then shown from the latest panel on.
-    const requestChatId = chatId;
     const lastSent = panels.reduce((found, candidate, at) => (candidate.id.startsWith('draft_') ? found : at), -1);
-    if (lastSent < 0) return;
+    if (lastSent < 0) return null;
     const anchorIndex = Math.min(index, lastSent);
     const anchor = panels[anchorIndex];
     const timeOf = (candidate: ComicPanel) => {
@@ -1214,10 +1254,34 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
       .filter((candidate) => timeOf(candidate) >= recentFrom);
     const currentBackground = backgroundAt(lastSent);
     const previousShot = currentBackground && Date.now() - currentBackground.at <= SCENE_CONTINUITY_MS
-      ? shotOf(currentBackground, leftUserId, requestChatId)
+      ? shotOf(currentBackground, leftUserId, chatId)
       : undefined;
+    return { leftAvatar, rightAvatar, leftUserId, rightUserId, lastSent, recentPanels, previousShot };
+  }, [backgroundAt, chatId, index, leftParticipant, panels, rightParticipant, showNotice, t]);
+
+  const planScene = useCallback((): ScenePlan | null => {
+    const context = sceneContext();
+    if (!context) return null;
+    const { recentPanels, previousShot } = context;
     const dialogue = `${sideLines(recentPanels, 'left')} ${sideLines(recentPanels, 'right')}`;
     const shot = directShot(dialogue, previousShot);
+    const prompts: ScenePrompts = shot.kind === 'pair'
+      ? { pair: buildPairPrompt(recentPanels, shot, previousShot) }
+      : { left: buildPortraitPrompt(recentPanels, shot, 'left'), right: buildPortraitPrompt(recentPanels, shot, 'right') };
+    return { chatId, shot, prompts };
+  }, [chatId, sceneContext]);
+
+  const generatePortraits = useCallback(async () => {
+    if (generatingChatId) return;
+    const context = sceneContext();
+    if (!context) return;
+    const { leftAvatar, rightAvatar, leftUserId, rightUserId, lastSent } = context;
+    const requestChatId = chatId;
+    // A prompt the user edited and saved is drawn as is; otherwise a fresh shot is planned.
+    const saved = savedPlan?.chatId === requestChatId ? savedPlan : null;
+    const plan = saved ?? planScene();
+    if (!plan) return;
+    const { shot, prompts } = plan;
 
     const generateImage = async (avatars: string[], prompt: string, userIds: Array<string | undefined>) => {
       const job = await imageGenerationService.generate({
@@ -1243,23 +1307,19 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
     try {
       const at = Date.now();
       let next: ChatBackground | null = null;
-      if (shot.kind === 'pair') {
+      if ('pair' in prompts) {
         try {
           next = {
             at,
-            pair: await generateImage(
-              [leftAvatar, rightAvatar],
-              buildPairPrompt(recentPanels, shot, previousShot),
-              [leftUserId, rightUserId]
-            ),
+            pair: await generateImage([leftAvatar, rightAvatar], prompts.pair, [leftUserId, rightUserId]),
           };
         } catch (error) {
           console.error('Failed to generate pair picture:', error);
         }
       } else {
         const [left, right] = await Promise.allSettled([
-          generateImage([leftAvatar], buildPortraitPrompt(recentPanels, shot, 'left'), [leftUserId]),
-          generateImage([rightAvatar], buildPortraitPrompt(recentPanels, shot, 'right'), [rightUserId]),
+          generateImage([leftAvatar], prompts.left, [leftUserId]),
+          generateImage([rightAvatar], prompts.right, [rightUserId]),
         ]);
         if (left.status === 'rejected') console.error('Failed to generate left portrait:', left.reason);
         if (right.status === 'rejected') console.error('Failed to generate right portrait:', right.reason);
@@ -1269,6 +1329,8 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
         }
       }
       if (next) {
+        // The saved prompt was for this scene; the next one is planned from the conversation again.
+        if (saved) setSavedPlan((current) => (current === saved ? null : current));
         next = { ...next, shot, shotLeft: leftUserId };
         // It becomes the background from the latest panel on; history keeps its scenes.
         // The next message sent from this chat carries it to the other person.
@@ -1285,7 +1347,21 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
     } finally {
       setGeneratingChatId((current) => (current === requestChatId ? null : current));
     }
-  }, [backgroundAt, chatId, generatingChatId, index, leftParticipant, panels, rightParticipant, showNotice, t]);
+  }, [chatId, generatingChatId, panels, planScene, savedPlan, sceneContext, showNotice, t]);
+
+  const openPromptEditor = useCallback(() => {
+    const plan = (savedPlan?.chatId === chatId ? savedPlan : null) ?? planScene();
+    if (plan) setPromptDraft(plan);
+  }, [chatId, planScene, savedPlan]);
+
+  const savePromptDraft = useCallback(() => {
+    if (!promptDraft) return;
+    const { prompts } = promptDraft;
+    const filled = 'pair' in prompts ? prompts.pair.trim() : prompts.left.trim() && prompts.right.trim();
+    if (!filled) return;
+    setSavedPlan(promptDraft);
+    setPromptDraft(null);
+  }, [promptDraft]);
 
   const onTouchStart = (event: React.TouchEvent) => {
     touchStartXRef.current = event.touches[0]?.clientX ?? null;
@@ -1658,6 +1734,19 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             </IconButton>
           </span>
         </Tooltip>
+        <Tooltip title={hasSavedPrompt ? t('chat4d.promptSaved') : t('chat4d.prompt')}>
+          <span>
+            <IconButton
+              size="small"
+              onClick={openPromptEditor}
+              disabled={!panel || isGenerating}
+              sx={{ ...controlButtonSx, ...(hasSavedPrompt ? { bgcolor: 'rgba(43, 43, 43, 0.1)' } : {}) }}
+              aria-label={t('chat4d.prompt')}
+            >
+              <EditNoteIcon fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
         <Tooltip title={t('chat4d.next')}>
           <span>
             <IconButton size="small" onClick={goNext} disabled={!canGoNext} sx={controlButtonSx} aria-label={t('chat4d.next')}>
@@ -1678,6 +1767,75 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
           onClose={() => setLightbox(null)}
         />
       ) : null}
+
+      <Dialog open={Boolean(promptDraft)} onClose={() => setPromptDraft(null)} fullWidth maxWidth="md">
+        <DialogTitle>{t('chat4d.prompt')}</DialogTitle>
+        <DialogContent>
+          {promptDraft && 'pair' in promptDraft.prompts ? (
+            <TextField
+              value={promptDraft.prompts.pair}
+              onChange={(event) => setPromptDraft({ ...promptDraft, prompts: { pair: event.target.value } })}
+              multiline
+              minRows={8}
+              maxRows={20}
+              fullWidth
+              autoFocus
+              sx={{ mt: 1 }}
+            />
+          ) : promptDraft ? (
+            (['left', 'right'] as const).map((side) => {
+              const prompts = promptDraft.prompts as { left: string; right: string };
+              const participant = side === 'left' ? leftParticipant : rightParticipant;
+              return (
+                <TextField
+                  key={side}
+                  label={participant?.displayName || t(side === 'left' ? 'chat4d.promptLeft' : 'chat4d.promptRight')}
+                  value={prompts[side]}
+                  onChange={(event) => setPromptDraft({ ...promptDraft, prompts: { ...prompts, [side]: event.target.value } })}
+                  multiline
+                  minRows={6}
+                  maxRows={16}
+                  fullWidth
+                  autoFocus={side === 'left'}
+                  sx={{ mt: 2 }}
+                />
+              );
+            })
+          ) : null}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              const plan = planScene();
+              if (plan) setPromptDraft(plan);
+            }}
+          >
+            {t('chat4d.promptRegenerate')}
+          </Button>
+          {hasSavedPrompt ? (
+            <Button
+              color="error"
+              onClick={() => {
+                setSavedPlan(null);
+                setPromptDraft(null);
+              }}
+            >
+              {t('chat4d.promptDiscard')}
+            </Button>
+          ) : null}
+          <BoxAny sx={{ flex: 1 }} />
+          <Button onClick={() => setPromptDraft(null)}>{t('common.cancel')}</Button>
+          <Button
+            variant="contained"
+            onClick={savePromptDraft}
+            disabled={!promptDraft || ('pair' in promptDraft.prompts
+              ? !promptDraft.prompts.pair.trim()
+              : !promptDraft.prompts.left.trim() || !promptDraft.prompts.right.trim())}
+          >
+            {t('common.save')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Tooltip title={t('chat.room.history')}>
         <IconButton
