@@ -169,7 +169,8 @@ class UnifiedImageGenerationService {
     jobId: string,
     onProgress?: (progress: number) => void | Promise<void>
   ): Promise<GenerationJob> {
-    const maxAttempts = 90; // 90 * 2 seconds = 3 minutes
+    const pollMs = 1000;
+    const maxAttempts = 180; // 3 minutes
     let attempt = 0;
 
     while (attempt < maxAttempts) {
@@ -183,7 +184,7 @@ class UnifiedImageGenerationService {
         return job;
       }
 
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      await new Promise(resolve => setTimeout(resolve, pollMs));
       attempt++;
     }
 

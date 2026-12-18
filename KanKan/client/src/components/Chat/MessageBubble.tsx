@@ -695,15 +695,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
             overflow: message.messageType === 'image' ? 'hidden' : 'visible',
           bgcolor: message.messageType === 'image'
             ? 'transparent'
-            : (isOwn ? '#95ec69' : 'background.paper'),
+            : (isOwn ? '#95ec69' : (isHistoryLayout ? 'action.selected' : 'background.paper')),
           color: isOwn ? 'rgba(0, 0, 0, 0.87)' : 'text.primary',
           borderRadius: '4px',
           ml: isHistoryLayout ? 0 : (isOwn ? 'auto' : 0),
-          border: message.messageType === 'image'
+          // The history panel is already a white sheet; an outlined white bubble on it reads as a stray box.
+          border: message.messageType === 'image' || isHistoryLayout
             ? 'none'
             : '1px solid',
           borderColor: message.messageType === 'image' ? 'transparent' : 'divider',
-          boxShadow: message.messageType === 'image'
+          boxShadow: message.messageType === 'image' || isHistoryLayout
             ? 'none'
             : '0 1px 1px rgba(0, 0, 0, 0.04)',
           ...(!isHistoryLayout && message.messageType !== 'image' ? {

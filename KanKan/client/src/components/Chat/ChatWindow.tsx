@@ -32,6 +32,7 @@ import {
   Edit as EditIcon,
   ViewInAr as ViewInArIcon,
   Forum as ForumIcon,
+  AutoStories as AutoStoriesIcon,
   Mic as MicIcon,
   StopCircle as StopCircleIcon,
   Close as CloseIcon,
@@ -58,6 +59,7 @@ import {
 } from '@/utils/chatParticipants';
 import { ChatRoom3D } from './ChatRoom3D';
 import { ChatRoom2D } from './ChatRoom2D';
+import { ChatRoom4D, backgroundStampFor, type ComicParticipant } from './ChatRoom4D';
 import { useLanguage } from '@/i18n/LanguageContext';
 
 // Work around TS2590 (“union type too complex”) from MUI Box typings in some TS versions.
@@ -173,8 +175,13 @@ interface ChatMessagesProps {
   loading: boolean;
   isRoom3D: boolean;
   isRoom2D: boolean;
+  isRoom4D: boolean;
+  /** True while the composer has text; the 4D view then jumps to the latest panel. */
+  isComposing: boolean;
   mergedMessages: Message[];
   chatTypingUsers: Array<{ userId: string; userName: string }>;
+  comicLeftParticipant: ComicParticipant | null;
+  comicRightParticipant: ComicParticipant | null;
   leftParticipant: { displayName: string; avatarUrl: string; gender?: string } | null;
   rightParticipant: { displayName: string; avatarUrl: string; gender?: string } | null;
   left2D: { segments: Chat2DSegment[] };
@@ -200,8 +207,12 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
   loading,
   isRoom3D,
   isRoom2D,
+  isRoom4D,
+  isComposing,
   mergedMessages,
   chatTypingUsers,
+  comicLeftParticipant,
+  comicRightParticipant,
   leftParticipant,
   rightParticipant,
   left2D,
@@ -285,7 +296,7 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
   }, [firstMessageId]);
 
   useLayoutEffect(() => {
-    if (isRoom3D || isRoom2D || mergedMessages.length === 0) return;
+    if (isRoom3D || isRoom2D || isRoom4D || mergedMessages.length === 0) return;
 
     const previousLatestMessageId = previousLatestMessageIdRef.current;
     previousLatestMessageIdRef.current = latestMessageId;
@@ -304,10 +315,10 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
       window.cancelAnimationFrame(secondFrame);
       window.clearTimeout(settleTimer);
     };
-  }, [isRoom3D, isRoom2D, mergedMessages.length, latestMessageId, scrollToBottom]);
+  }, [isRoom3D, isRoom2D, isRoom4D, mergedMessages.length, latestMessageId, scrollToBottom]);
 
   useEffect(() => {
-    if (isRoom3D || isRoom2D || !scrollContentRef.current) return;
+    if (isRoom3D || isRoom2D || isRoom4D || !scrollContentRef.current) return;
 
     const observer = new ResizeObserver(() => {
       if (isPinnedToBottomRef.current) {
@@ -316,9 +327,26 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
     });
     observer.observe(scrollContentRef.current);
     return () => observer.disconnect();
-  }, [isRoom3D, isRoom2D, scrollToBottom]);
+  }, [isRoom3D, isRoom2D, isRoom4D, scrollToBottom]);
 
   if (!activeChat) return null;
+
+  if (isRoom4D) {
+    return (
+      <ChatRoom4D
+        chatId={activeChat.id}
+        messages={mergedMessages}
+        leftParticipant={comicLeftParticipant}
+        rightParticipant={comicRightParticipant}
+        hasOlderMessages={hasOlderMessages}
+        onLoadOlderMessages={onLoadOlderMessages}
+        isComposing={isComposing}
+        onGenerateFromText={onGenerateFromText}
+        imageGroups={imageGroups}
+        imageGroupIndexByUrl={imageGroupIndexByUrl}
+      />
+    );
+  }
 
   if (isRoom3D) {
     return (
@@ -470,6 +498,8 @@ interface ChatInputPanelProps {
   onStartVoiceRecording: () => Promise<void>;
   onStopVoiceRecording: () => void;
   onCancelVoiceRecording: () => void;
+  /** Reports whether the composer holds text (fires only on empty/non-empty transitions). */
+  onComposingChange?: (composing: boolean) => void;
   t: (key: string) => string;
 }
 
@@ -486,6 +516,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
   onStartVoiceRecording,
   onStopVoiceRecording,
   onCancelVoiceRecording,
+  onComposingChange,
   t,
 }) => {
   const theme = useTheme();
@@ -502,6 +533,10 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
   const historyIndexRef = useRef(-1);
   const draftBeforeHistoryRef = useRef('');
   const [messageText, setMessageText] = useState('');
+  const hasComposerText = messageText.trim().length > 0;
+  useEffect(() => {
+    onComposingChange?.(hasComposerText);
+  }, [hasComposerText, onComposingChange]);
   const [commandSelectedIndex, setCommandSelectedIndex] = useState(0);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [recentEmojiUnifieds, setRecentEmojiUnifieds] = useState<string[]>([]);
@@ -1260,6 +1295,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [isRoom3D, setIsRoom3D] = useState(false);
   const [isRoom2D, setIsRoom2D] = useState(false);
+  const [isRoom4D, setIsRoom4D] = useState(false);
+  const [isComposing, setIsComposing] = useState(false);
   const [chatMode, setChatMode] = useState<'chat' | 'agent'>('chat');
   const [hasOlderMessagesByChatId, setHasOlderMessagesByChatId] = useState<Record<string, boolean>>({});
   const [otherAvatarImageId, setOtherAvatarImageId] = useState<string | null>(null);
@@ -1425,6 +1462,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
 
   const room3DStorageKey = activeChat ? `kankan.chat.3d:${activeChat.id}` : null;
   const room2DStorageKey = activeChat ? `kankan.chat.2d:${activeChat.id}` : null;
+  const room4DStorageKey = activeChat ? `kankan.chat.4d:${activeChat.id}` : null;
   const chatModeStorageKey = activeChat ? `kankan.chat.mode:${activeChat.id}` : null;
 
   useEffect(() => {
@@ -1438,6 +1476,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
     const saved = window.localStorage.getItem(room2DStorageKey);
     setIsRoom2D(saved === '1');
   }, [room2DStorageKey]);
+
+  useEffect(() => {
+    if (!room4DStorageKey) return;
+    const saved = window.localStorage.getItem(room4DStorageKey);
+    setIsRoom4D(saved === '1');
+  }, [room4DStorageKey]);
 
   useEffect(() => {
     if (!chatModeStorageKey) return;
@@ -1966,6 +2010,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
 
     setSending(true);
     const clientRequestId = `client_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    // Carries the 4D comic background, like the sender's avatar, so the other side sees a new scene.
+    const backgroundStamp = backgroundStampFor(activeChat.id, chatMessages as any);
     const optimisticMessage = {
       id: `pending_${clientRequestId}`,
       clientRequestId,
@@ -1978,6 +2024,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
       senderGender: user?.gender || 'male',
       messageType: 'text',
       text,
+      fileName: backgroundStamp,
       timestamp: new Date().toISOString(),
       deliveredTo: [],
       readBy: [],
@@ -1992,6 +2039,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
         clientRequestId,
         messageType: 'text',
         text,
+        fileName: backgroundStamp,
       });
       dispatch(addMessage(message));
       return true;
@@ -2602,6 +2650,27 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
     };
   }, [user, rightAvatar]);
 
+  // 4D uses the base (non-mood) avatars so generated scenes stay consistent.
+  const comicLeftParticipant = useMemo<ComicParticipant | null>(() => {
+    if (!otherParticipant) return null;
+    return {
+      userId: otherParticipant.userId,
+      displayName: otherParticipant.userId === WA_USER_ID ? t('Wa') : otherParticipant.displayName,
+      avatarUrl: otherBaseAvatarUrl,
+      gender: otherParticipant.gender,
+    };
+  }, [otherParticipant, otherBaseAvatarUrl, t]);
+
+  const comicRightParticipant = useMemo<ComicParticipant | null>(() => {
+    if (!user) return null;
+    return {
+      userId: user.id,
+      displayName: user.displayName,
+      avatarUrl: user.avatarUrl,
+      gender: user.gender,
+    };
+  }, [user]);
+
   useEffect(() => {
     if (!inputRootRef.current || !activeChat?.id) return;
     inputRootRef.current.render(
@@ -2619,6 +2688,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
           onStartVoiceRecording={startVoiceRecording}
           onStopVoiceRecording={stopVoiceRecording}
           onCancelVoiceRecording={cancelVoiceRecording}
+          onComposingChange={setIsComposing}
           t={t}
         />
       </ThemeProvider>
@@ -2769,6 +2839,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
                         if (room3DStorageKey) {
                           window.localStorage.setItem(room3DStorageKey, '0');
                         }
+                        setIsRoom4D(false);
+                        if (room4DStorageKey) {
+                          window.localStorage.setItem(room4DStorageKey, '0');
+                        }
                       }
                       return next;
                     });
@@ -2777,6 +2851,37 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
                   aria-label="toggle-2d"
                 >
                   <ForumIcon />
+                </IconButton>
+              </Tooltip>
+            )}
+
+            {!isGroup && (
+              <Tooltip title={isRoom4D ? t('chat.exit4d') : t('chat.enter4d')}>
+                <IconButton
+                  size="small"
+                  sx={{ p: 0, width: 32, height: 32 }}
+                  onClick={() => {
+                    if (!room4DStorageKey) return;
+                    setIsRoom4D((prev) => {
+                      const next = !prev;
+                      window.localStorage.setItem(room4DStorageKey, next ? '1' : '0');
+                      if (next) {
+                        setIsRoom2D(false);
+                        if (room2DStorageKey) {
+                          window.localStorage.setItem(room2DStorageKey, '0');
+                        }
+                        setIsRoom3D(false);
+                        if (room3DStorageKey) {
+                          window.localStorage.setItem(room3DStorageKey, '0');
+                        }
+                      }
+                      return next;
+                    });
+                  }}
+                  color={isRoom4D ? 'primary' : 'default'}
+                  aria-label="toggle-4d"
+                >
+                  <AutoStoriesIcon />
                 </IconButton>
               </Tooltip>
             )}
@@ -2794,6 +2899,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
                       setIsRoom2D(false);
                       if (room2DStorageKey) {
                         window.localStorage.setItem(room2DStorageKey, '0');
+                      }
+                      setIsRoom4D(false);
+                      if (room4DStorageKey) {
+                        window.localStorage.setItem(room4DStorageKey, '0');
                       }
                     }
                     return next;
@@ -2816,8 +2925,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
         loading={loading}
         isRoom3D={isRoom3D}
         isRoom2D={isRoom2D}
+        isRoom4D={isRoom4D && !isGroup}
+        isComposing={isComposing}
         mergedMessages={mergedMessages}
         chatTypingUsers={chatTypingUsers}
+        comicLeftParticipant={comicLeftParticipant}
+        comicRightParticipant={comicRightParticipant}
         leftParticipant={leftParticipant}
         rightParticipant={rightParticipant}
         left2D={left2D}

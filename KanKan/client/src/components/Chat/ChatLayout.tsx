@@ -6,6 +6,7 @@ import { ChatSidebar } from './ChatSidebar';
 import { ChatWindow } from './ChatWindow';
 import { NewChatDialog } from './NewChatDialog';
 import { signalRService } from '@/services/signalr.service';
+import { isBackgroundDraft, receiveBackgroundDraft } from './ChatRoom4D';
 import { RootState, AppDispatch } from '@/store';
 import { AppHeader } from '@/components/Shared/AppHeader';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -259,6 +260,11 @@ export const ChatLayout: React.FC = () => {
 
     const unsubDraft = signalRService.onDraftChanged((chatId, userId, userName, text) => {
       if (userId === myUserIdRef.current) return;
+      // A comic scene pushed over the draft channel, not something the other person is typing.
+      if (isBackgroundDraft(text)) {
+        receiveBackgroundDraft(chatId, text);
+        return;
+      }
       dispatch(setDraft({ chatId, userId, userName, text }));
     });
 
