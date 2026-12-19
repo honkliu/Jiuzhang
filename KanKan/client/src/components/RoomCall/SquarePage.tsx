@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Paper, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Paper, TextField, Typography } from '@mui/material';
+import { alpha, type Theme } from '@mui/material/styles';
 import { Videocam as VideocamIcon } from '@mui/icons-material';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { generateRoomId, RoomCallError } from '@/lib/roomCall';
@@ -49,54 +50,100 @@ export const SquarePage: React.FC = () => {
     }
   };
 
+  const monoInput = (value: string) => ({
+    spellCheck: false,
+    style: value ? { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', letterSpacing: '0.04em' } : undefined,
+  });
+
   return (
-    <BoxAny sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'grey.100', p: 2 }}>
+    <BoxAny
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: { xs: 'flex-start', sm: 'center' },
+        justifyContent: 'center',
+        bgcolor: 'background.default',
+        px: 2,
+        py: { xs: 4, sm: 2 },
+      }}
+    >
       <Paper
         component="form"
         data-testid="square-form"
+        elevation={0}
         onSubmit={(event: React.FormEvent) => {
           event.preventDefault();
           if (!busy && !inCall) void join();
         }}
-        sx={{ width: '100%', maxWidth: 360, p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}
+        sx={{
+          width: '100%',
+          maxWidth: 400,
+          p: { xs: 2.5, sm: 3.5 },
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2.5,
+          borderRadius: '12px',
+          border: '1px solid',
+          borderColor: 'divider',
+          boxShadow: 'none',
+        }}
       >
-        <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <VideocamIcon color="primary" />
-          <Typography variant="h6">{t('roomCall.open')}</Typography>
+        <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+          <BoxAny
+            sx={{
+              width: 36,
+              height: 36,
+              borderRadius: '8px',
+              bgcolor: (theme: Theme) => alpha(theme.palette.primary.main, 0.1),
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <VideocamIcon color="primary" sx={{ fontSize: 20 }} />
+          </BoxAny>
+          <Typography sx={{ fontSize: 18, fontWeight: 600, lineHeight: 1.3 }}>{t('roomCall.open')}</Typography>
         </BoxAny>
-        <Typography variant="body2" color="text.secondary">
-          {t('roomCall.joinHint')}
-        </Typography>
         <TextField
+          fullWidth
           label={t('roomCall.name')}
           value={name}
           onChange={(event) => setName(event.target.value.slice(0, 40))}
           disabled={busy || inCall}
-          size="small"
           inputProps={{ 'data-testid': 'square-name' }}
         />
         <TextField
+          fullWidth
           label={t('roomCall.roomId')}
+          placeholder={t('roomCall.roomPlaceholder')}
           value={roomId}
           onChange={(event) => setRoomId(sanitize(event.target.value, 6))}
           disabled={busy || inCall}
-          size="small"
-          inputProps={{ 'data-testid': 'square-room', spellCheck: false, style: { fontFamily: 'monospace' } }}
+          inputProps={{ 'data-testid': 'square-room', ...monoInput(roomId) }}
         />
         <TextField
+          fullWidth
           label={t('roomCall.token')}
+          placeholder={t('roomCall.tokenPlaceholder')}
           value={token}
           onChange={(event) => setToken(sanitize(event.target.value, 4))}
           disabled={busy || inCall}
-          size="small"
-          inputProps={{ 'data-testid': 'square-token', spellCheck: false, style: { fontFamily: 'monospace' } }}
+          inputProps={{ 'data-testid': 'square-token', ...monoInput(token) }}
         />
         {error && (
           <Alert severity="error" data-testid="square-error">
             {error}
           </Alert>
         )}
-        <Button type="submit" variant="contained" disabled={busy || inCall} data-testid="square-join">
+        <Button
+          type="submit"
+          variant="contained"
+          size="large"
+          disabled={busy || inCall}
+          data-testid="square-join"
+          startIcon={busy ? <CircularProgress size={16} color="inherit" /> : <VideocamIcon />}
+        >
           {busy ? t('roomCall.joining') : t('roomCall.join')}
         </Button>
       </Paper>

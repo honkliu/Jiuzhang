@@ -202,7 +202,7 @@ export const createSkinFoundation = (theme: Theme): ThemeOptions => {
           root: {
             minHeight: 36,
             padding: '6px 14px',
-            borderRadius: 4,
+            borderRadius: 6,
             borderWidth: 1,
             boxShadow: 'none',
             fontWeight: 500,
@@ -230,6 +230,7 @@ export const createSkinFoundation = (theme: Theme): ThemeOptions => {
             padding: '6px 18px',
             boxSizing: 'border-box',
             fontSize: '0.9375rem',
+            borderRadius: 8,
           },
           // Callbacks replace legacy skin objects instead of merging incompatible hover colors.
           contained: ({ ownerState }) => {
@@ -398,11 +399,14 @@ export const createSkinFoundation = (theme: Theme): ThemeOptions => {
       MuiTextField: {
         defaultProps: {
           variant: 'outlined',
+          size: 'small',
           InputLabelProps: { shrink: true },
         },
         styleOverrides: {
           root: {
-            '& .MuiOutlinedInput-root': { background: surface, borderRadius: 4 },
+            '& .MuiOutlinedInput-root': { background: surface, borderRadius: 8 },
+            // Form tier: every single-line text field is 40px tall.
+            '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall:not(.MuiInputBase-multiline)': { minHeight: 40 },
             '& .MuiInputLabel-root': { color: textSecondary },
             '& .MuiInputLabel-root.Mui-focused': { color: primary },
             '& .MuiInputLabel-root.MuiInputLabel-shrink': {
@@ -417,7 +421,7 @@ export const createSkinFoundation = (theme: Theme): ThemeOptions => {
         styleOverrides: {
           root: {
             background: surface,
-            borderRadius: 4,
+            borderRadius: 8,
             color: text,
             '& .MuiOutlinedInput-notchedOutline': { borderColor: divider, borderWidth: 1 },
             '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: primary },

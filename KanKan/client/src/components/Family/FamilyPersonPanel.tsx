@@ -46,7 +46,6 @@ const panelHeaderPaddingSx = { pl: 2.25, pr: 3 };
 const panelSectionPaddingSx = { pl: 2.25, pr: 3 };
 const roundedTextFieldSx = {
   '& .MuiOutlinedInput-root': {
-    borderRadius: '4px',
     backgroundColor: editableSurfaceColor,
     transition: 'background-color 120ms ease, box-shadow 120ms ease, border-color 120ms ease',
     '& fieldset': {
@@ -64,7 +63,7 @@ const inlineRowInputSx = {
   fontSize: 13,
   color: 'text.primary',
   px: 0.6,
-  py: 0.3,
+  py: '2px',
   borderRadius: '4px',
   backgroundColor: editableSurfaceColor,
   border: '1px solid',
@@ -72,6 +71,9 @@ const inlineRowInputSx = {
   transition: 'background-color 120ms ease, box-shadow 120ms ease',
   '& input, & textarea': {
     p: 0,
+  },
+  '& input': {
+    height: 18,
   },
   '&:focus-within': {
     borderColor: 'primary.main',
@@ -2105,7 +2107,7 @@ export const FamilyPersonPanel: React.FC<Props> = ({
                       value={editorState.name}
                       onChange={event => setEditorState(current => current ? { ...current, name: event.target.value } : current)}
                       fullWidth
-                      sx={{ ...inlineRowInputSx, width: '100%', fontSize: 18, fontWeight: 700 }}
+                      sx={{ ...inlineRowInputSx, width: '100%', fontSize: 18, fontWeight: 700, '& input': { height: 26 } }}
                     />
                     <Button
                       size="small"

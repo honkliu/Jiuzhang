@@ -460,7 +460,7 @@ export const FamilyPage: React.FC = () => {
   const treeMaxDepth = useMemo(() => rootNode ? getTreeDepth(rootNode) : 0, [rootNode]);
   const visibilityInlineInputSx = {
     px: 0.75,
-    py: 0.35,
+    py: '2px',
     width: '100%',
     fontSize: 13,
     lineHeight: 1.35,
@@ -470,6 +470,7 @@ export const FamilyPage: React.FC = () => {
     borderColor: 'divider',
     '& input': {
       padding: 0,
+      height: 18,
     },
     '&.Mui-disabled': {
       backgroundColor: 'action.disabledBackground',
@@ -495,7 +496,6 @@ export const FamilyPage: React.FC = () => {
   };
   const createDialogTextFieldSx = {
     '& .MuiOutlinedInput-root': {
-      borderRadius: '4px',
       backgroundColor: 'background.paper',
     },
   };

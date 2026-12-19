@@ -25,7 +25,7 @@ const inputSx = {
   px: 1,
   height: 32,
   fontSize: 13,
-  borderRadius: 1,
+  borderRadius: '6px',
   border: '1px solid',
   borderColor: 'divider',
   bgcolor: 'background.paper',

@@ -33,7 +33,6 @@ export const promptEditorTextFieldSx = {
   },
   '& .MuiOutlinedInput-root': {
     backgroundColor: 'rgba(58,58,58,0.96)',
-    borderRadius: '8px',
   },
   '& textarea': {
     scrollbarWidth: 'none',

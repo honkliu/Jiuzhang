@@ -1385,7 +1385,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
                         ...promptEditorTextFieldSx,
                         '& .MuiOutlinedInput-root': {
                           ...promptEditorTextFieldSx['& .MuiOutlinedInput-root'],
-                          minHeight: isMobile ? 40 : 42,
+                          minHeight: 40,
                         },
                       }}
                     />

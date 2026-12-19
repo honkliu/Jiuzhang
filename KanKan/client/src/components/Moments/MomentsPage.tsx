@@ -733,7 +733,6 @@ export const MomentsPage: React.FC = () => {
                           handleAddComment(moment.id);
                         }
                       }}
-                      sx={{ '& .MuiOutlinedInput-root': { borderRadius: 1 } }}
                     />
                     <Button
                       variant="contained"

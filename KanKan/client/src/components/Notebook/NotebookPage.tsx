@@ -107,7 +107,7 @@ function formatPerm(p: 'view' | 'edit') { return p === 'edit' ? 'ui.edit' : 'ui.
 function togglePerm(p: 'view' | 'edit'): 'view' | 'edit' { return p === 'edit' ? 'view' : 'edit'; }
 
 const tableSurfaceSx = { borderRadius: '4px', overflow: 'hidden', backgroundColor: 'background.paper', backgroundImage: 'none' };
-const inlineInputSx = { px: 0.75, py: 0.35, width: '100%', fontSize: 13, '& input': { padding: 0, fontSize: 13 } };
+const inlineInputSx = { px: 0.75, py: '2px', width: '100%', fontSize: 13, '& input': { padding: 0, fontSize: 13, height: 18 } };
 const toggleBtnSx = { minWidth: 48, fontSize: 11, textTransform: 'none', px: 0.5, minHeight: 32 };
 
 export const NotebookPage: React.FC = () => {

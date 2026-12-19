@@ -28,11 +28,6 @@ import { appPageContainerSx, appSectionTitleSx } from '@/styles/appLayout';
 
 // Work around TS2590 (“union type too complex”) from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
-const roundedTextFieldSx = {
-  '& .MuiOutlinedInput-root': {
-    borderRadius: '4px',
-  },
-};
 
 export const ProfilePage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -212,7 +207,7 @@ export const ProfilePage: React.FC = () => {
               onChange={(e) => setBio(e.target.value)}
               multiline
               minRows={3}
-              sx={{ ...roundedTextFieldSx, mb: 2 }}
+              sx={{ mb: 2 }}
             />
 
             <BoxAny
@@ -230,7 +225,7 @@ export const ProfilePage: React.FC = () => {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 size="small"
-                sx={{ ...roundedTextFieldSx, flex: '1 1 auto', minWidth: 0 }}
+                sx={{ flex: '1 1 auto', minWidth: 0 }}
               />
 
               <ToggleButtonGroup
@@ -309,7 +304,7 @@ export const ProfilePage: React.FC = () => {
                   label={t('profile.currentPassword')}
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  sx={{ ...roundedTextFieldSx, flex: '1 1 0', minWidth: 0 }}
+                  sx={{ flex: '1 1 0', minWidth: 0 }}
                 />
 
                 <TextField
@@ -320,7 +315,7 @@ export const ProfilePage: React.FC = () => {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   helperText={t('auth.register.passwordHint')}
-                  sx={{ ...roundedTextFieldSx, flex: '1 1 0', minWidth: 0 }}
+                  sx={{ flex: '1 1 0', minWidth: 0 }}
                 />
               </BoxAny>
             </BoxAny>

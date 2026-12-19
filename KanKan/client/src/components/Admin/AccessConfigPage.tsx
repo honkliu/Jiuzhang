@@ -49,7 +49,7 @@ const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 const inlineInputSx = {
   px: 0.75,
-  py: 0.35,
+  py: '2px',
   width: '100%',
   fontSize: 13,
   lineHeight: 1.35,
@@ -59,6 +59,7 @@ const inlineInputSx = {
   borderColor: 'divider',
   '& input': {
     padding: 0,
+    height: 18,
   },
 };
 
