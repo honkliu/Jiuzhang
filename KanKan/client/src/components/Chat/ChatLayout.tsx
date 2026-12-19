@@ -53,7 +53,8 @@ function writeSavedActiveChatId(activeChatId: string | null) {
 export const ChatLayout: React.FC = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const isCompact = useMediaQuery(theme.breakpoints.down('md'));
+  // noSsr: read the real width on the first render so mobile never restores the last chat by mistake.
+  const isCompact = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const isCompactHeader = useMediaQuery(theme.breakpoints.down('sm'));
   const dispatch = useDispatch<AppDispatch>();
   const { activeChat, chats } = useSelector((state: RootState) => state.chat);
@@ -88,7 +89,8 @@ export const ChatLayout: React.FC = () => {
   }, [activeChat?.id]);
 
   useEffect(() => {
-    if (restoredActiveChatRef.current || activeChat || chats.length === 0) return;
+    // Mobile starts on the chat list; only desktop restores the last open chat.
+    if (isCompact || restoredActiveChatRef.current || activeChat || chats.length === 0) return;
     const savedChatId = savedActiveChatIdRef.current;
     if (!savedChatId) return;
     const savedChat = chats.find((chat) => chat.id === savedChatId);
@@ -97,7 +99,7 @@ export const ChatLayout: React.FC = () => {
     dispatch(setActiveChat(savedChat));
     dispatch(clearUnread({ chatId: savedChat.id }));
     dispatch(fetchMessages({ chatId: savedChat.id }));
-  }, [activeChat, chats, dispatch]);
+  }, [isCompact, activeChat, chats, dispatch]);
 
   useEffect(() => {
     // Fetch chats on mount
@@ -293,12 +295,18 @@ export const ChatLayout: React.FC = () => {
     };
   }, [dispatch]);
 
-  // On compact/mobile, hide sidebar when chat is selected
+  // On compact/mobile, open the chat window when a different chat becomes active (e.g. created elsewhere).
+  // Depend on the id only: chat metadata refreshes replace the object and must not fold the list again.
+  const activeChatId = activeChat?.id;
   useEffect(() => {
-    if (isCompact && activeChat) {
+    if (isCompact && activeChatId) {
       setShowSidebar(false);
     }
-  }, [isCompact, activeChat]);
+  }, [isCompact, activeChatId]);
+
+  const handleChatSelected = () => {
+    if (isCompact) setShowSidebar(false);
+  };
 
 
   const handleBackToList = () => {
@@ -359,6 +367,7 @@ export const ChatLayout: React.FC = () => {
         {showSidebar ? (
           <ChatSidebar
             onNewChat={() => setNewChatOpen(true)}
+            onChatSelected={handleChatSelected}
             onCollapse={() => setShowSidebar(false)}
             sx={{
               width: isCompact ? '100%' : 280,

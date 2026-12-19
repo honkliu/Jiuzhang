@@ -49,11 +49,12 @@ const sidebarHeaderActionButtonSx = {
 
 interface ChatSidebarProps {
   onNewChat: () => void;
+  onChatSelected?: (chat: Chat) => void;
   onCollapse?: () => void;
   sx?: SxProps<Theme>;
 }
 
-export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onCollapse, sx }) => {
+export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelected, onCollapse, sx }) => {
   const theme = useTheme();
   const isCompact = useMediaQuery(theme.breakpoints.down('md'));
   const dispatch = useDispatch<AppDispatch>();
@@ -72,6 +73,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onCollapse,
     dispatch(setActiveChat(chat));
     dispatch(clearUnread({ chatId: chat.id }));
     dispatch(fetchMessages({ chatId: chat.id }));
+    onChatSelected?.(chat);
   };
 
   const handleChatClick = (chat: Chat) => () => {
