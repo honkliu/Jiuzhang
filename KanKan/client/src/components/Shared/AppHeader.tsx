@@ -60,21 +60,25 @@ const navItems = [
   { label: 'admin.config.menu', path: '/admin/access-config', adminOnly: true },
 ];
 
+// Behaves like a tab strip: no ripple, no hover/pressed fill, and the same
+// font weight for every item so selecting one never changes its width.
 const headerNavButtonSx = {
   minWidth: 'auto',
   minHeight: 56,
   px: { xs: 1, sm: 1.25 },
   py: 0,
-  fontSize: { xs: '0.875rem', sm: '0.875rem' },
+  fontSize: '0.875rem',
+  fontWeight: 500,
   whiteSpace: 'nowrap',
   borderRadius: 0,
   boxShadow: 'none',
   border: 'none',
   background: 'transparent',
   cursor: 'pointer',
-  '&:hover': {
+  '&:hover, &:active': {
     boxShadow: 'none',
-    bgcolor: 'action.hover',
+    background: 'transparent',
+    color: 'text.primary',
   },
 };
 
@@ -315,38 +319,40 @@ export const AppHeader: React.FC<AppHeaderProps> = () => {
             }}
           />
           <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 0, minWidth: 0, overflow: 'hidden' }}>
-            {compactVisibleNavItems.map((item) => (
+            {compactVisibleNavItems.map((item) => {
+              const active = location.pathname.startsWith(item.path);
+              return (
               <Button
                 key={item.path}
-                color={location.pathname.startsWith(item.path) ? 'primary' : 'inherit'}
+                color="inherit"
                 size={isCompactNav ? 'small' : 'medium'}
+                disableRipple
+                disableElevation
                 onClick={() => navigate(item.path)}
                 sx={{
                   ...headerNavButtonSx,
                   px: isCompactNav ? headerNavButtonSx.px : 1.5,
-                  py: 0,
-                  fontSize: '0.875rem',
-                  color: 'text.primary',
-                  fontWeight: location.pathname.startsWith(item.path) ? 600 : 400,
-                  background: 'transparent',
+                  color: active ? 'primary.main' : 'text.secondary',
                   position: 'relative',
                   '&::after': {
                     content: '""',
                     position: 'absolute',
-                    left: 12,
-                    right: 12,
+                    left: isCompactNav ? 8 : 12,
+                    right: isCompactNav ? 8 : 12,
                     bottom: 0,
                     height: 2,
-                    bgcolor: location.pathname.startsWith(item.path) ? 'primary.main' : 'transparent',
+                    bgcolor: active ? 'primary.main' : 'transparent',
                   },
-                  '&:hover': {
-                    ...headerNavButtonSx['&:hover'],
+                  '&:hover, &:active': {
+                    ...headerNavButtonSx['&:hover, &:active'],
+                    color: active ? 'primary.main' : 'text.primary',
                   },
                 }}
               >
                 {t(item.label)}
               </Button>
-            ))}
+              );
+            })}
           </BoxAny>
           {compactOverflowNavItems.length > 0 && (
             <IconButton onClick={handleOpenNav} title={t('nav.menu')} sx={{ p: 0.25 }}>
@@ -499,8 +505,6 @@ export const AppHeader: React.FC<AppHeaderProps> = () => {
               sx={{
                 ...headerNavButtonSx,
                 px: isCompactNav ? headerNavButtonSx.px : 1.5,
-                py: isCompactNav ? headerNavButtonSx.py : 0.5,
-                fontSize: isCompactNav ? headerNavButtonSx.fontSize : '0.92rem',
               }}
             >
               {t(item.label)}

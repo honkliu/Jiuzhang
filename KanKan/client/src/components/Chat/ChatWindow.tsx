@@ -20,6 +20,7 @@ import {
   Tooltip,
   useMediaQuery,
   useTheme,
+  alpha,
 } from '@mui/material';
 import EmojiPicker, { Categories, SuggestionMode, emojiByUnified, type EmojiClickData } from 'emoji-picker-react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -953,7 +954,26 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
           if (fileInputRef.current) fileInputRef.current.value = '';
         }}
       />
-      <BoxAny sx={{ display: 'flex', alignItems: 'flex-end', gap: 0.375 }}>
+      <BoxAny
+        className="kankan-composer"
+        sx={{
+          display: 'flex',
+          alignItems: 'flex-end',
+          gap: 0,
+          p: 0.25,
+          border: '1px solid',
+          borderColor: 'divider',
+          borderRadius: '8px',
+          bgcolor: 'background.paper',
+          transition: 'border-color 120ms ease, box-shadow 120ms ease',
+          '&:focus-within': {
+            borderColor: 'primary.main',
+            boxShadow: `0 0 0 3px ${alpha(theme.palette.primary.main, 0.12)}`,
+          },
+          '& > .MuiIconButton-root': { width: 30, height: 36, minHeight: 36, flexShrink: 0, borderRadius: '6px' },
+          '& > .MuiIconButton-root .MuiSvgIcon-root': { fontSize: 20 },
+        }}
+      >
         <IconButton
           ref={emojiButtonRef}
           size="small"
@@ -1016,7 +1036,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
           InputProps={{
             sx: {
               alignItems: 'center',
-              minHeight: 40,
+              minHeight: 36,
               '& textarea': {
                 paddingTop: '0 !important',
                 paddingBottom: '0 !important',
@@ -1027,16 +1047,18 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
           }}
           sx={{
             '& .MuiOutlinedInput-root': {
-              borderRadius: '4px',
-              bgcolor: 'background.paper',
-              py: 0,
+              borderRadius: '6px',
+              bgcolor: 'transparent',
+              py: '8px',
               paddingLeft: '8px !important',
               paddingRight: '8px !important',
             },
-            // Pin the typed text color so the chat input reads the same in
-            // every skin. Without this, dark-mode skins (midnight) make
-            // `text.primary` near-white, which would render invisible on the
-            // hardcoded light-grey input bg above.
+            '& .MuiOutlinedInput-root .MuiOutlinedInput-notchedOutline, & .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline, & .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': {
+              borderColor: 'transparent',
+              borderWidth: 1,
+            },
+            // Pin the typed text color to the skin's text.primary so it stays
+            // readable on the background.default input fill in every skin.
             '& .MuiInputBase-input': {
               color: 'text.primary',
               WebkitTextFillColor: theme.palette.text.primary,
@@ -1271,7 +1293,13 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
             if (!ok) setMessageText(raw);
           }}
           disabled={!messageText.trim() || sending || uploading || isRecordingVoice}
-          sx={{ p: 0.5 }}
+          sx={{
+            p: 0.5,
+            bgcolor: 'primary.main',
+            color: 'primary.contrastText',
+            '&:hover': { bgcolor: 'primary.dark' },
+            '&.Mui-disabled': { bgcolor: 'transparent', color: 'action.disabled' },
+          }}
         >
           <SendIcon />
         </IconButton>
@@ -2739,12 +2767,24 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
         flexDirection: 'column',
         bgcolor: 'background.default',
         minHeight: 0,
+        position: 'relative',
+        ...(isRoom2D
+          ? {
+              background:
+                'radial-gradient(circle at 20% 20%, rgba(255,255,255,0.22), transparent 52%), radial-gradient(circle at 80% 30%, rgba(255,255,255,0.16), transparent 55%), linear-gradient(180deg, #ecdbbf 0%, #cdad85 60%, #b28e66 100%)',
+            }
+          : null),
         ...sx,
       }}
     >
       {/* Header */}
-      <AppBar position="static" color="default" elevation={0}>
-        <Toolbar sx={{ minHeight: 56, py: 0, pl: { xs: 1, sm: 1.5 }, pr: { xs: 0.75, sm: 1.25 } }}>
+      <AppBar
+        position="static"
+        color="default"
+        elevation={0}
+        sx={{ bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider', boxShadow: 'none', borderRadius: 0 }}
+      >
+        <Toolbar sx={{ minHeight: { xs: 48, sm: 48 }, py: 0, pl: { xs: 1, sm: 2 }, pr: { xs: 0.75, sm: 1.5 } }}>
           {onToggleSidebar && (
             <IconButton edge="start" onClick={onToggleSidebar} sx={{ mr: 1 }}>
               <MenuIcon />
@@ -2757,7 +2797,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
           )}
           {isGroup ? (
             <GroupAvatar
-              size={36}
+              size={32}
               sx={{ mr: 1.25 }}
               members={(() => {
                 const others = getOtherRealParticipants(activeChat, user?.id);
@@ -2773,18 +2813,18 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
             <UserAvatar
               src={otherLiveAvatarUrl || displayParticipant?.avatarUrl || activeChat.avatar}
               gender={displayParticipant?.gender}
-              sx={{ width: 36, height: 36, mr: 1.25 }}
+              sx={{ width: 32, height: 32, mr: 1.25 }}
               fallbackText={localizedDisplayParticipantName || activeChatTitle || activeChat.name}
               variant="rounded"
               previewMode={isHoverCapable ? 'hover' : 'tap'}
               closePreviewOnClick
             />
           )}
-          <BoxAny sx={{ flexGrow: 1, minWidth: 0, overflow: 'hidden' }}>
-            <Typography variant="subtitle1" fontWeight={500} noWrap>
+          <BoxAny sx={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden' }}>
+            <Typography variant="subtitle1" fontWeight={500} noWrap sx={{ fontSize: '0.875rem', lineHeight: 1.3 }}>
               {activeChatTitle || activeChat.name}
             </Typography>
-            <Typography variant="caption" color="text.secondary" noWrap>
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', fontSize: '0.6875rem', lineHeight: 1.25 }}>
               {chatTypingUsers.length > 0
                 ? `${chatTypingUsers.map((u) => u.userName).join(', ')} ${t('chat.typing')}`
                 : displayParticipant?.isOnline && displayParticipant.userId !== WA_USER_ID
@@ -2795,8 +2835,31 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
             </Typography>
           </BoxAny>
 
-          <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, ml: 1 }}>
+          <BoxAny
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              flexShrink: 0,
+              ml: { xs: 1, sm: 2 },
+              '& .MuiIconButton-root': { width: 32, height: 32, p: 0 },
+              '& .MuiIconButton-root .MuiSvgIcon-root': { fontSize: 20 },
+            }}
+          >
             <RoomCallControl />
+          </BoxAny>
+          <BoxAny sx={{ flexGrow: 1 }} />
+
+          <BoxAny
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.5,
+              flexShrink: 0,
+              ml: 1,
+              '& .MuiIconButton-root': { width: 32, height: 32, p: 0 },
+              '& .MuiIconButton-root .MuiSvgIcon-root': { fontSize: 20 },
+            }}
+          >
             {/* Agent mode indicator */}
             {displayParticipant?.userId === WA_USER_ID && (
               <Chip
@@ -2949,15 +3012,41 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
         onGenerateFromText={generateImageFromSelectedText}
       />
 
-      {/* Input */}
+      {/* Input: in 2D/3D/4D rooms it continues the scene instead of sitting on a grey strip. */}
       <BoxAny
         sx={{
-          py: 1.25,
-          pl: 1,
-          pr: 1.25,
-          bgcolor: 'background.paper',
-          borderTop: '1px solid',
-          borderColor: 'divider',
+          pt: 0.75,
+          pb: 1,
+          px: { xs: 1, sm: 2 },
+          bgcolor: 'background.default',
+          ...(isRoom3D
+            ? {
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: 2,
+                bgcolor: 'transparent',
+                pointerEvents: 'none',
+                '& .kankan-composer': {
+                  pointerEvents: 'auto',
+                  bgcolor: 'rgba(255, 255, 255, 0.9)',
+                  borderColor: 'rgba(255, 255, 255, 0.6)',
+                  backdropFilter: 'blur(8px)',
+                  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
+                },
+              }
+            : isRoom4D && !isGroup
+              ? { bgcolor: '#fbf9f4' }
+              : isRoom2D
+                ? {
+                    bgcolor: 'transparent',
+                    '& .kankan-composer': {
+                      bgcolor: 'rgba(251, 243, 227, 0.96)',
+                      borderColor: 'rgba(105, 78, 46, 0.45)',
+                    },
+                  }
+                : null),
         }}
       >
         <div ref={setInputHost} />

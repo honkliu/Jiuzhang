@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import {
   Alert,
   Box,
-  Button,
   Chip,
+  CircularProgress,
   IconButton,
   InputBase,
   Popover,
@@ -24,12 +24,12 @@ const BoxAny = Box as any;
 const inputSx = {
   px: 1,
   height: 32,
-  fontSize: 14,
+  fontSize: 13,
   borderRadius: 1,
   border: '1px solid',
   borderColor: 'divider',
   bgcolor: 'background.paper',
-  fontFamily: 'monospace',
+  '&.Mui-focused': { borderColor: 'primary.main' },
 };
 
 const sanitize = (value: string, max: number) => value.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, max);
@@ -118,16 +118,20 @@ export const RoomCallControl: React.FC = () => {
         inputProps={{ 'aria-label': t('roomCall.token'), 'data-testid': 'room-call-token', spellCheck: false }}
         sx={{ ...inputSx, width: 60 }}
       />
-      <Button
-        type="submit"
-        size="small"
-        variant="contained"
-        disabled={busy}
-        data-testid="room-call-join"
-        sx={{ minWidth: 0, px: 1.5, height: 32, whiteSpace: 'nowrap' }}
-      >
-        {busy ? t('roomCall.joining') : t('roomCall.join')}
-      </Button>
+      <Tooltip title={busy ? t('roomCall.joining') : t('roomCall.join')}>
+        <span>
+          <IconButton
+            type="submit"
+            disabled={busy}
+            aria-label={t('roomCall.join')}
+            data-testid="room-call-join"
+            color="primary"
+            sx={{ width: 32, height: 32 }}
+          >
+            {busy ? <CircularProgress size={16} /> : <VideocamIcon fontSize="small" />}
+          </IconButton>
+        </span>
+      </Tooltip>
     </BoxAny>
   );
 
@@ -155,7 +159,7 @@ export const RoomCallControl: React.FC = () => {
           </Popover>
         </>
       ) : (
-        <BoxAny sx={{ mr: 0.5 }}>{form}</BoxAny>
+        <BoxAny>{form}</BoxAny>
       )}
       {errorToast}
     </>

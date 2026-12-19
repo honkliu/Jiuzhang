@@ -288,8 +288,8 @@ const plainTextSx = {
   minWidth: 0,
   maxWidth: '100%',
   overflowWrap: 'anywhere' as const,
-  fontSize: '0.9375rem',
-  lineHeight: 1.65,
+  fontSize: { xs: '0.9375rem', sm: '0.875rem' },
+  lineHeight: 1.45,
   '& .katex-display': { margin: '0.5em 0', overflowX: 'auto', overflowY: 'hidden' },
   '& .katex': { fontSize: '1.1em' },
   '& table': { display: 'block', width: '100%', maxWidth: '100%', overflowX: 'auto', borderCollapse: 'collapse', margin: '8px 0' },
@@ -305,8 +305,8 @@ const markdownSx = {
   minWidth: 0,
   maxWidth: '100%',
   overflowWrap: 'anywhere' as const,
-  fontSize: '0.9375rem',
-  lineHeight: 1.65,
+  fontSize: { xs: '0.9375rem', sm: '0.875rem' },
+  lineHeight: 1.45,
   '& .katex-display': { margin: '0.5em 0', overflowX: 'auto', overflowY: 'hidden' },
   '& .katex': { fontSize: '1.1em' },
   '& p': { margin: '0.4em 0' },
@@ -345,8 +345,10 @@ const compactContentSx = {
 
 const denseContentSx = {
   fontSize: '0.84375rem',
-  lineHeight: 1.5,
+  lineHeight: 1.45,
   '& p': { margin: '0.36em 0' },
+  '& p:first-of-type': { marginTop: 0 },
+  '& p:last-of-type': { marginBottom: 0 },
   '& h1, & h2, & h3, & h4, & h5, & h6': { margin: '0.54em 0 0.27em' },
   '& ul, & ol': { paddingLeft: '1.35em', margin: '0.27em 0' },
   '& li': { margin: '0.135em 0' },
@@ -608,16 +610,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
           sx={{
             display: 'block',
             textAlign: 'center',
-            color: '#ffffff',
-            bgcolor: '#c7c7c7',
+            // WeChat style: plain light-grey text, no chip.
+            color: '#a8a8a8',
             fontSize: isHistoryLayout ? '0.61875rem' : '0.6875rem',
-            lineHeight: 1.5,
-            px: isHistoryLayout ? 0.675 : 0.75,
-            py: isHistoryLayout ? 0.1125 : 0.125,
-            mb: isHistoryLayout ? 1.35 : 1.5,
+            lineHeight: 1.4,
+            mb: 0.75,
             mx: 'auto',
             width: 'fit-content',
-            borderRadius: 0.5,
           }}
         >
           {timeSeparator}
@@ -630,7 +629,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
           justifyContent: isHistoryLayout ? 'flex-start' : (isOwn ? 'flex-end' : 'flex-start'),
           alignItems: 'flex-start', // Adjusted alignment to top-align the avatar
           gap: isHistoryLayout ? 0 : 0.25,
-          mb: isHistoryLayout ? 1.35 : 1.5,
+          // Same sender: 6px. New sender: extra top space to clear the name
+          // hanging under the previous sender's avatar.
+          mt: showAvatar ? (isHistoryLayout ? 1.35 : 2) : 0,
+          mb: isHistoryLayout ? 0.675 : 0.75,
           width: '100%',
           mx: 0,
         }}
@@ -661,7 +663,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
           </BoxAny>
         )
       ) : (
-        <BoxAny sx={{ width: 48, flexShrink: 0, textAlign: 'center' }}>
+        // The name hangs below the avatar without adding to the row height, so a
+        // follow-up message from the same sender sits close to the first one.
+        <BoxAny sx={{ width: 48, height: 0, flexShrink: 0, position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
           {showAvatar && (
             <UserAvatar
               src={message.senderAvatar || (message.senderAvatarSourceId ? `/api/avatar/image/${message.senderAvatarSourceId}` : '')}
@@ -674,7 +678,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
             />
           )}
           {showAvatar && (
-            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', mt: 0.375, px: 0.25, fontSize: '0.625rem' }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              noWrap
+              sx={{ position: 'absolute', top: 40, left: 0, right: 0, mt: 0.375, px: 0.25, textAlign: 'center', fontSize: '0.625rem', lineHeight: 1.4 }}
+            >
               {isAgent ? t('Wa') : message.senderName}
             </Typography>
           )}
@@ -690,7 +699,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
           width: 'fit-content',
           alignSelf: isHistoryLayout ? (isOwn ? 'flex-end' : 'flex-start') : undefined,
           px: message.messageType === 'image' ? 0 : (isHistoryLayout ? 1.35 : 1.5),
-          py: message.messageType === 'image' ? 0 : (isHistoryLayout ? 0.9 : 1),
+          py: message.messageType === 'image' ? 0 : (isHistoryLayout ? '6px' : '7px'),
           position: 'relative',
             overflow: message.messageType === 'image' ? 'hidden' : 'visible',
           bgcolor: message.messageType === 'image'
@@ -699,46 +708,28 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
           color: isOwn ? 'rgba(0, 0, 0, 0.87)' : 'text.primary',
           borderRadius: '4px',
           ml: isHistoryLayout ? 0 : (isOwn ? 'auto' : 0),
-          // The history panel is already a white sheet; an outlined white bubble on it reads as a stray box.
-          border: message.messageType === 'image' || isHistoryLayout
-            ? 'none'
-            : '1px solid',
-          borderColor: message.messageType === 'image' ? 'transparent' : 'divider',
-          boxShadow: message.messageType === 'image' || isHistoryLayout
-            ? 'none'
-            : '0 1px 1px rgba(0, 0, 0, 0.04)',
-          ...(!isHistoryLayout && message.messageType !== 'image' ? {
+          // WeChat style: flat bubbles, no outline or shadow.
+          border: 'none',
+          boxShadow: 'none',
+          // Only the first bubble of a sender group points at the avatar.
+          ...(!isHistoryLayout && message.messageType !== 'image' && showAvatar ? {
             '&::before': {
               content: '""',
               position: 'absolute',
               top: '12px',
               width: 0,
               height: 0,
+              borderStyle: 'solid',
               ...(isOwn ? {
                 right: '-5px',
                 borderWidth: '5px 0 5px 5px',
-                borderStyle: 'solid',
                 borderColor: 'transparent transparent transparent #95ec69',
               } : {
-                left: '-6px',
-                borderWidth: '5px 6px 5px 0',
-                borderStyle: 'solid',
-                borderColor: `transparent ${theme.palette.divider} transparent transparent`,
+                left: '-5px',
+                borderWidth: '5px 5px 5px 0',
+                borderColor: `transparent ${theme.palette.background.paper} transparent transparent`,
               }),
             },
-            ...(!isOwn ? {
-              '&::after': {
-                content: '""',
-                position: 'absolute',
-                top: '12px',
-                left: '-4px',
-                width: 0,
-                height: 0,
-                borderWidth: '5px 5px 5px 0',
-                borderStyle: 'solid',
-                borderColor: `transparent ${theme.palette.background.paper} transparent transparent`,
-              },
-            } : {}),
           } : {}),
         }}
       >
@@ -819,15 +810,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
 
         {/* Read status */}
         {isOwn && !isAgent && !isDraft && message.readBy.length === 0 && (
+          // Absolutely positioned so the bubble doesn't resize when the dot disappears.
           <BoxAny
             sx={{
+              position: 'absolute',
+              bottom: 4,
               display: 'flex',
-              justifyContent: 'flex-end',
-              mt: 0.25,
+              ...(message.messageType === 'image' ? { right: 4 } : { left: -14 }),
             }}
           >
             <FiberManualRecordIcon
-              sx={{ fontSize: 10, color: 'error.main' }}
+              sx={{ fontSize: 10, color: 'error.main', display: 'block' }}
               titleAccess={t('chat.message.unread')}
             />
           </BoxAny>

@@ -8,9 +8,8 @@ import {
   Typography,
   Badge,
   IconButton,
-  AppBar,
-  Toolbar,
   InputBase,
+  alpha,
   SxProps,
   Theme,
   useMediaQuery,
@@ -147,58 +146,74 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onCollapse,
       sx={{
         display: 'flex',
         flexDirection: 'column',
-        borderRight: '1px solid',
-        borderColor: 'divider',
         bgcolor: 'background.paper',
         height: '100%',
         minHeight: 0,
         ...sx,
       }}
     >
-      {/* Header */}
-      <AppBar position="static" color="default" elevation={0}>
-        <Toolbar sx={{ justifyContent: 'space-between', minHeight: 56, px: 1.5 }}>
-          <Typography variant="subtitle1" fontWeight={600}>
-            {t('chat.title')}
-          </Typography>
-          <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            {onCollapse && !isCompact && (
-              <IconButton onClick={onCollapse} title={t('nav.collapse')} size="small" sx={sidebarHeaderActionButtonSx}>
-                <KeyboardDoubleArrowLeftIcon />
-              </IconButton>
-            )}
-            <IconButton color="primary" onClick={onNewChat} title={t('nav.newChat')} sx={sidebarHeaderActionButtonSx}>
-              <AddIcon />
-            </IconButton>
-          </BoxAny>
-        </Toolbar>
-      </AppBar>
-
-      {/* Search */}
-      <BoxAny sx={{ px: 1, py: 0.75 }}>
+      {/* Header: search + actions in one row (WeChat / Feishu desktop style) */}
+      <BoxAny
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          height: 48,
+          boxSizing: 'content-box',
+          flexShrink: 0,
+          px: 1.5,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
         <BoxAny
           sx={{
             display: 'flex',
             alignItems: 'center',
-            bgcolor: 'background.default',
-            borderRadius: 1,
-            px: 1,
-            py: 0.375,
+            gap: 0.75,
+            flex: 1,
+            minWidth: 0,
+            height: 32,
+            px: 1.25,
+            boxSizing: 'border-box',
+            borderRadius: '6px',
+            border: '1px solid transparent',
+            bgcolor: alpha(theme.palette.text.primary, theme.palette.mode === 'dark' ? 0.08 : 0.05),
+            transition: 'background-color 120ms ease, border-color 120ms ease',
+            '&:focus-within': { bgcolor: 'background.paper', borderColor: 'primary.main' },
           }}
         >
-          <SearchIcon sx={{ color: 'text.secondary', mr: 0.75, fontSize: 20 }} />
+          <SearchIcon sx={{ fontSize: 18, color: 'text.secondary', flexShrink: 0 }} />
           <InputBase
+            fullWidth
             placeholder={t('chat.search')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            fullWidth
-            sx={{ fontSize: '0.9rem' }}
+            inputProps={{ 'aria-label': t('chat.search') }}
+            sx={{ fontSize: '0.8125rem', '& input': { p: 0 } }}
           />
         </BoxAny>
+        {onCollapse && !isCompact && (
+          <IconButton onClick={onCollapse} title={t('nav.collapse')} size="small" sx={sidebarHeaderActionButtonSx}>
+            <KeyboardDoubleArrowLeftIcon fontSize="small" />
+          </IconButton>
+        )}
+        <IconButton
+          onClick={onNewChat}
+          title={t('nav.newChat')}
+          size="small"
+          sx={{
+            ...sidebarHeaderActionButtonSx,
+            bgcolor: 'action.hover',
+            '&:hover': { bgcolor: 'action.selected' },
+          }}
+        >
+          <AddIcon fontSize="small" />
+        </IconButton>
       </BoxAny>
 
       {/* Chat List */}
-      <List sx={{ flexGrow: 1, overflow: 'auto', py: 0 }}>
+      <List sx={{ flexGrow: 1, overflow: 'auto', py: 0, borderRight: '1px solid', borderColor: 'divider' }}>
         {loading && chats.length === 0 ? (
           <BoxAny sx={{ p: 3, textAlign: 'center' }}>
             <Typography color="text.secondary">{t('chat.loading')}</Typography>
@@ -236,7 +251,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onCollapse,
                 pl: 1.25,
                 borderRadius: 0,
                 position: 'relative',
-                pr: 4.5,
+                pr: 1.25,
                 '&::after': {
                   content: '""',
                   position: 'absolute',
@@ -245,19 +260,6 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onCollapse,
                   bottom: 0,
                   borderBottom: '1px solid',
                   borderColor: 'divider',
-                },
-                '& .chatRowActions': {
-                  opacity: 0,
-                  pointerEvents: 'none',
-                  transition: 'opacity 120ms ease',
-                  position: 'absolute',
-                  right: 6,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                },
-                '&:hover .chatRowActions, &:focus-within .chatRowActions': {
-                  opacity: 1,
-                  pointerEvents: 'auto',
                 },
                 ...(showUnread && activeChat?.id !== chat.id
                   ? { bgcolor: 'rgba(7, 193, 96, 0.04)' }
@@ -268,6 +270,23 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onCollapse,
                 },
                 '&.Mui-selected:hover': {
                   backgroundColor: `${theme.palette.primary.main}2b !important`,
+                },
+                '& .chatRowActions': {
+                  opacity: 0,
+                  pointerEvents: 'none',
+                  transition: 'opacity 120ms ease',
+                  position: 'absolute',
+                  right: 8,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                },
+                '& .chatRowTime': { transition: 'opacity 120ms ease' },
+                '&:hover .chatRowActions, &:focus-within .chatRowActions': {
+                  opacity: 1,
+                  pointerEvents: 'auto',
+                },
+                '&:hover .chatRowTime, &:focus-within .chatRowTime': {
+                  opacity: 0,
                 },
               }}
             >
@@ -320,86 +339,87 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onCollapse,
                 </Badge>
               </ListItemAvatar>
               <ListItemText
-                sx={{ my: 0 }}
+                sx={{ my: 0, minWidth: 0 }}
+                disableTypography
                 primary={
-                  <BoxAny sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
-                    <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1 }}>
-                      <Typography
-                        variant="subtitle2"
-                        fontWeight={showUnread ? 'bold' : 'medium'}
-                        noWrap
-                        sx={{ minWidth: 0, flex: 1, fontWeight: isActive ? 600 : undefined }}
-                      >
-                        {displayChatName}
-                      </Typography>
-                    </BoxAny>
-                    <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, justifyContent: 'flex-end' }}>
-                      {showUnread && (
-                        <BoxAny
-                          sx={{
-                            minWidth: 20,
-                            height: 20,
-                            px: 0.75,
-                            borderRadius: 10,
-                            bgcolor: 'error.main',
-                            color: 'error.contrastText',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: '0.75rem',
-                            fontWeight: 700,
-                            lineHeight: 1,
-                          }}
-                          title={`${chat.unreadCount} ${t('chat.message.unread')}`}
-                        >
-                          {chat.unreadCount > 99 ? '99+' : chat.unreadCount}
-                        </BoxAny>
-                      )}
-
+                  <BoxAny sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+                    <Typography
+                      variant="subtitle2"
+                      noWrap
+                      sx={{ minWidth: 0, flex: 1, fontWeight: showUnread || isActive ? 600 : 500 }}
+                    >
+                      {displayChatName}
+                    </Typography>
+                    <BoxAny sx={{ position: 'relative', flexShrink: 0, display: 'flex', alignItems: 'center' }}>
                       {chat.lastMessage && (
                         <Typography
+                          className="chatRowTime"
                           variant="caption"
                           color="text.secondary"
                           sx={{
                             whiteSpace: 'nowrap',
                             fontVariantNumeric: 'tabular-nums',
-                            color: isActive ? 'text.secondary' : undefined,
                           }}
                           title={chat.lastMessage.timestamp}
                         >
                           {formatLastMessageTime(chat.lastMessage.timestamp)}
                         </Typography>
                       )}
-
-                      <BoxAny className="chatRowActions" sx={{ display: 'flex', alignItems: 'center' }}>
-                        <IconButton
-                          size="small"
-                          title={t('chat.clear')}
-                          aria-label={t('chat.clear')}
-                          onPointerUp={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setChatToClear(chat);
-                          }}
-                        >
-                          <CloseIcon fontSize="small" />
-                        </IconButton>
-                      </BoxAny>
                     </BoxAny>
                   </BoxAny>
                 }
-                secondary={isGroup ? (
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    noWrap
-                    sx={{ display: 'block', maxWidth: 220 }}
-                  >
-                    {getGroupParticipantsLine(chat)}
-                  </Typography>
+                secondary={isGroup || showUnread ? (
+                  <BoxAny sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 18 }}>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      noWrap
+                      sx={{ flex: 1, minWidth: 0 }}
+                    >
+                      {isGroup ? getGroupParticipantsLine(chat) : null}
+                    </Typography>
+                    {showUnread && (
+                      <BoxAny
+                        sx={{
+                          minWidth: 18,
+                          height: 18,
+                          px: 0.625,
+                          borderRadius: 9,
+                          bgcolor: 'error.main',
+                          color: 'error.contrastText',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '0.6875rem',
+                          fontWeight: 700,
+                          lineHeight: 1,
+                          letterSpacing: 0,
+                          flexShrink: 0,
+                        }}
+                        title={`${chat.unreadCount} ${t('chat.message.unread')}`}
+                      >
+                        {chat.unreadCount > 99 ? '99+' : chat.unreadCount}
+                      </BoxAny>
+                    )}
+                  </BoxAny>
                 ) : null}
               />
+              <BoxAny className="chatRowActions" sx={{ display: 'flex', alignItems: 'center' }}>
+                <IconButton
+                  size="small"
+                  title={t('chat.clear')}
+                  aria-label={t('chat.clear')}
+                  onPointerUp={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setChatToClear(chat);
+                  }}
+                  sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: 'background.paper' } }}
+                >
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              </BoxAny>
             </ListItemButton>
             );
           })

@@ -333,7 +333,7 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
           bgcolor: align === 'right' ? 'rgba(23, 76, 70, 0.95)' : 'rgba(251, 243, 227, 0.96)',
           color: align === 'right' ? 'rgba(240, 250, 248, 0.95)' : 'rgba(50, 36, 24, 0.95)',
           border: '1px solid rgba(116, 84, 50, 0.6)',
-          boxShadow: '0 18px 40px rgba(46, 30, 16, 0.3)',
+          boxShadow: '0 2px 8px rgba(46, 30, 16, 0.18)',
           borderRadius: '12px',
           alignSelf: 'auto',
           position: 'relative',
@@ -569,24 +569,8 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
           px: isMobile ? 1.25 : 3.5,
           pt: 0,
           pb: 0,
-          background:
-            'linear-gradient(180deg, rgba(236, 219, 191, 0.98) 0%, rgba(205, 173, 133, 0.98) 60%, rgba(178, 142, 102, 0.98) 100%)',
-          '&::before': {
-            content: '""',
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(circle at 20% 20%, rgba(255,255,255,0.22), transparent 52%), radial-gradient(circle at 80% 30%, rgba(255,255,255,0.16), transparent 55%), radial-gradient(circle at 50% 80%, rgba(0,0,0,0.25), transparent 45%), repeating-linear-gradient(45deg, rgba(120, 90, 55, 0.08) 0px, rgba(120, 90, 55, 0.08) 3px, rgba(255,255,255,0.04) 3px, rgba(255,255,255,0.04) 6px)',
-            pointerEvents: 'none',
-          },
-          '&::after': {
-            content: '""',
-            position: 'absolute',
-            inset: 14,
-            border: '1px solid rgba(105, 78, 46, 0.45)',
-            borderRadius: 0,
-            pointerEvents: 'none',
-          },
+          // Background is painted by ChatWindow so the board and composer share one surface.
+          background: 'transparent',
         }}
       >
         {/* A (top-left avatar) */}
