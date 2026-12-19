@@ -137,12 +137,14 @@ const pickRecorderMimeType = () => {
     return '';
   }
 
+  // mp4/AAC first: iOS cannot reliably play WebM/Opus (no duration/cues), while every browser plays m4a.
   const candidates = [
+    'audio/mp4;codecs=mp4a.40.2',
+    'audio/mp4',
     'audio/webm;codecs=opus',
     'audio/ogg;codecs=opus',
     'audio/webm',
     'audio/ogg',
-    'audio/mp4',
   ];
 
   return candidates.find((type) => MediaRecorder.isTypeSupported(type)) ?? '';
@@ -241,6 +243,7 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const firstMessageId = mergedMessages.at(0)?.id;
   const latestMessageId = mergedMessages.at(-1)?.id;
+  const hasMessages = mergedMessages.length > 0;
 
   useEffect(() => {
     if (!activeChat?.id || previousChatIdRef.current === activeChat.id) return;
@@ -327,8 +330,10 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
       }
     });
     observer.observe(scrollContentRef.current);
+    // The container shrinks when the phone keyboard opens; keep the latest message in view.
+    if (scrollContainerRef.current) observer.observe(scrollContainerRef.current);
     return () => observer.disconnect();
-  }, [isRoom3D, isRoom2D, isRoom4D, scrollToBottom]);
+  }, [activeChat?.id, hasMessages, isRoom3D, isRoom2D, isRoom4D, scrollToBottom]);
 
   if (!activeChat) return null;
 
@@ -521,6 +526,8 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
   t,
 }) => {
   const theme = useTheme();
+  // Phones: the keyboard has its own emoji key, and mic/send share one slot as in WeChat/WhatsApp.
+  const isTouch = useMediaQuery('(hover: none) and (pointer: coarse)');
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const emojiButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -939,6 +946,20 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
     }
   };
 
+  const micButton = (
+    <IconButton
+      size="small"
+      onClick={handleVoiceButtonClick}
+      disabled={uploading || sending}
+      title={isRecordingVoice ? t('chat.voice.stop') : t('chat.voice.record')}
+      aria-label={isRecordingVoice ? t('chat.voice.stop') : t('chat.voice.record')}
+      sx={{ p: 0.5, color: isRecordingVoice ? 'error.main' : 'text.secondary' }}
+    >
+      {isRecordingVoice ? <StopCircleIcon /> : <MicIcon />}
+    </IconButton>
+  );
+  const showSendOnTouch = Boolean(messageText.trim()) && !isRecordingVoice;
+
   return (
     <>
       <BoxAny
@@ -974,17 +995,19 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
           '& > .MuiIconButton-root .MuiSvgIcon-root': { fontSize: 20 },
         }}
       >
-        <IconButton
-          ref={emojiButtonRef}
-          size="small"
-          onClick={handleEmojiButtonClick}
-          disabled={isRecordingVoice}
-          title={t('chat.emoji')}
-          aria-label={t('chat.emoji')}
-          sx={{ p: 0.5, color: 'text.secondary' }}
-        >
-          <EmojiIcon />
-        </IconButton>
+        {!isTouch ? (
+          <IconButton
+            ref={emojiButtonRef}
+            size="small"
+            onClick={handleEmojiButtonClick}
+            disabled={isRecordingVoice}
+            title={t('chat.emoji')}
+            aria-label={t('chat.emoji')}
+            sx={{ p: 0.5, color: 'text.secondary' }}
+          >
+            <EmojiIcon />
+          </IconButton>
+        ) : null}
         <IconButton
           size="small"
           onClick={handlePickFile}
@@ -995,16 +1018,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
         >
           {uploading ? <CircularProgress size={18} /> : <AttachFileIcon />}
         </IconButton>
-        <IconButton
-          size="small"
-          onClick={handleVoiceButtonClick}
-          disabled={uploading || sending}
-          title={isRecordingVoice ? t('chat.voice.stop') : t('chat.voice.record')}
-          aria-label={isRecordingVoice ? t('chat.voice.stop') : t('chat.voice.record')}
-          sx={{ p: 0.5, color: isRecordingVoice ? 'error.main' : 'text.secondary' }}
-        >
-          {isRecordingVoice ? <StopCircleIcon /> : <MicIcon />}
-        </IconButton>
+        {!isTouch ? micButton : null}
         {isRecordingVoice ? (
           <IconButton
             size="small"
@@ -1281,6 +1295,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
             </Paper>
           </Popper>
         ) : null}
+        {isTouch && !showSendOnTouch ? micButton : (
         <IconButton
           size="small"
           color="primary"
@@ -1303,6 +1318,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
         >
           <SendIcon />
         </IconButton>
+        )}
       </BoxAny>
     </>
   );

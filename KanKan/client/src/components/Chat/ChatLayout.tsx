@@ -307,12 +307,37 @@ export const ChatLayout: React.FC = () => {
 
   const appHeaderHeight = 56;
 
+  // iOS Safari keeps 100dvh at full height when the keyboard opens and scrolls the page up instead.
+  // On touch devices, size the chat to the visible area above the keyboard and keep the page unscrolled.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport || !window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
+    const root = document.documentElement;
+    const sync = () => {
+      // Pinch zoom also shrinks the visual viewport; only follow it at normal scale.
+      if (viewport.scale > 1.01) {
+        root.style.removeProperty('--app-height');
+        return;
+      }
+      root.style.setProperty('--app-height', `${Math.round(viewport.height)}px`);
+      if (window.scrollY !== 0 || viewport.offsetTop !== 0) window.scrollTo(0, 0);
+    };
+    sync();
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    return () => {
+      viewport.removeEventListener('resize', sync);
+      viewport.removeEventListener('scroll', sync);
+      root.style.removeProperty('--app-height');
+    };
+  }, []);
+
   return (
     <BoxAny
       sx={{
         display: 'flex',
         flexDirection: 'column',
-        height: '100dvh',
+        height: 'var(--app-height, 100dvh)',
         overflow: 'hidden',
       }}
     >
@@ -320,10 +345,7 @@ export const ChatLayout: React.FC = () => {
       <BoxAny
         sx={{
           display: 'flex',
-          height: {
-            xs: `calc(100dvh - ${appHeaderHeight}px - env(safe-area-inset-top))`,
-            sm: `calc(100dvh - ${appHeaderHeight}px - env(safe-area-inset-top))`,
-          },
+          height: `calc(var(--app-height, 100dvh) - ${appHeaderHeight}px - env(safe-area-inset-top))`,
           mt: {
             xs: `calc(${appHeaderHeight}px + env(safe-area-inset-top))`,
             sm: `calc(${appHeaderHeight}px + env(safe-area-inset-top))`,

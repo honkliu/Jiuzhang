@@ -54,6 +54,7 @@ export const VoiceMessageBubble: React.FC<VoiceMessageBubbleProps> = ({ url, dur
     audio.addEventListener('play', handlePlay);
     audio.addEventListener('pause', handlePause);
     audio.addEventListener('ended', handleEnded);
+    audio.addEventListener('error', handlePause);
     window.addEventListener(PLAY_EVENT_NAME, handleExternalPlay as EventListener);
 
     return () => {
@@ -63,6 +64,7 @@ export const VoiceMessageBubble: React.FC<VoiceMessageBubbleProps> = ({ url, dur
       audio.removeEventListener('play', handlePlay);
       audio.removeEventListener('pause', handlePause);
       audio.removeEventListener('ended', handleEnded);
+      audio.removeEventListener('error', handlePause);
       window.removeEventListener(PLAY_EVENT_NAME, handleExternalPlay as EventListener);
     };
   }, [url]);

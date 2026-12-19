@@ -1387,7 +1387,11 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   const padX = isMobile ? 10 : 28;
   const padTop = isMobile ? 10 : 16;
   const rowGap = isMobile ? 6 : 12;
-  const available = Math.max(0, stageH - padTop - CONTROLS_RESERVE_PX - rowGap);
+  // A short stage on a phone means the keyboard is up: drop the paging bar and shrink the pictures so the lines stay visible.
+  const keyboardCompact = isMobile && stageH > 0 && stageH < 440;
+  const controlsReserve = keyboardCompact ? 12 : CONTROLS_RESERVE_PX;
+  const pictureShare = keyboardCompact ? 0.4 : 0.5;
+  const available = Math.max(0, stageH - padTop - controlsReserve - rowGap);
   const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
   const portraitTarget = (isMobile ? clamp(stageW * 0.2, 96, 150) : clamp(stageW * 0.14, 110, 220)) * 1.3;
   // Per scene, not per panel: once a long line shrinks the portraits they stay put while paging.
@@ -1405,7 +1409,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
     MIN_PORTRAIT_PX,
     Math.min(
       portraitTarget * PORTRAIT_FIT_STEPS[fitLevel] * (panelScene?.left ? DRAWN_PORTRAIT_SCALE : 1),
-      available ? available / 2 : portraitTarget,
+      available ? available * pictureShare : portraitTarget,
       (stageW - 2 * padX) * 0.45
     )
   ));
@@ -1415,7 +1419,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   // Pair shot: the one picture of both sits in the middle of the stage at a size set only by the
   // stage, with an equal band above and below for the lines, so paging never resizes or moves it.
   const pairUrl = panelScene?.pair;
-  const pairSide = Math.floor(Math.max(MIN_PAIR_PX, Math.min(stageW - 2 * padX, available * 0.5)));
+  const pairSide = Math.floor(Math.max(keyboardCompact ? 96 : MIN_PAIR_PX, Math.min(stageW - 2 * padX, available * pictureShare)));
   // The two people's corners sit wide apart, as far out as the picture's width allows.
   const pairColumn = Math.min(stageW - 2 * padX, Math.max(pairSide * 1.9, isMobile ? 320 : 640));
   const pairCenterGap = isMobile ? 24 : Math.max(64, Math.round(pairSide * 0.3));
@@ -1549,7 +1553,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
         overflow: 'hidden',
         bgcolor: '#fbf9f4',
         backgroundImage:
-          'radial-gradient(circle at 18% 12%, rgba(255,255,255,0.9), transparent 55%), repeating-linear-gradient(0deg, rgba(120, 110, 90, 0.025) 0px, rgba(120, 110, 90, 0.025) 1px, transparent 1px, transparent 4px)',
+          'radial-gradient(circle at 18% 12%, rgba(255,255,255,0.9), transparent 55%)',
         userSelect: 'none',
       }}
     >
@@ -1563,7 +1567,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             boxSizing: 'border-box',
             px: `${padX}px`,
             pt: `${padTop}px`,
-            pb: `${CONTROLS_RESERVE_PX}px`,
+            pb: `${controlsReserve}px`,
             display: 'flex',
             flexDirection: 'column',
             gap: `${rowGap}px`,
@@ -1621,7 +1625,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             boxSizing: 'border-box',
             px: `${padX}px`,
             pt: `${padTop}px`,
-            pb: `${CONTROLS_RESERVE_PX}px`,
+            pb: `${controlsReserve}px`,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
@@ -1696,6 +1700,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
         </BoxAny>
       ) : null}
 
+      {!keyboardCompact ? (
       <BoxAny
         sx={{
           position: 'absolute',
@@ -1754,10 +1759,8 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             </IconButton>
           </span>
         </Tooltip>
-        <BoxAny sx={{ fontFamily: COMIC_FONT, fontSize: '0.9rem', color: INK, pr: 1, minWidth: 48, textAlign: 'center' }}>
-          {panels.length > 0 ? `${index + 1} / ${panels.length}` : '0 / 0'}
-        </BoxAny>
       </BoxAny>
+      ) : null}
 
       {lightbox ? (
         <ImageLightbox
