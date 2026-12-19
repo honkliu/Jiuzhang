@@ -54,6 +54,8 @@ export const SquarePage: React.FC = () => {
     spellCheck: false,
     style: value ? { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', letterSpacing: '0.04em' } : undefined,
   });
+  // Hints inside the field stay smaller than typed text (which is 16px on phones to avoid iOS zoom).
+  const hintSx = { '& .MuiInputBase-input::placeholder': { fontSize: 13 } };
 
   return (
     <BoxAny
@@ -121,6 +123,7 @@ export const SquarePage: React.FC = () => {
           onChange={(event) => setRoomId(sanitize(event.target.value, 6))}
           disabled={busy || inCall}
           inputProps={{ 'data-testid': 'square-room', ...monoInput(roomId) }}
+          sx={hintSx}
         />
         <TextField
           fullWidth
@@ -130,6 +133,7 @@ export const SquarePage: React.FC = () => {
           onChange={(event) => setToken(sanitize(event.target.value, 4))}
           disabled={busy || inCall}
           inputProps={{ 'data-testid': 'square-token', ...monoInput(token) }}
+          sx={hintSx}
         />
         {error && (
           <Alert severity="error" data-testid="square-error">
