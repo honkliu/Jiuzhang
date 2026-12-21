@@ -519,3 +519,16 @@ talko works, but it was set up by hand over time and differs from this guide:
 - **MongoDB:** `kanmongo` is `mongo:latest` (8.2.4) with restart policy `no`, and its port is published on all addresses (`0.0.0.0:27017`). Only the Azure firewall keeps it private.
 - **`kancaddy`:** sends API paths straight to `:5000` and has an extra `http://<public IP>` site; it doesn't list `/standing*`, which still works because `kanui` handles it.
 - **Disk:** `/mnt/data` is a normal folder on the OS disk. Its `/etc/fstab` entry points to a disk UUID that doesn't exist and is skipped (`nofail`).
+- **Model servers (H200):** the H200 firewall blocks talko, so the H200 machines open reverse SSH tunnels to talko. Talko's `appsettings.json` uses these `127.0.0.1` ports instead of `72.146.43.227`:
+
+  | talko port | H200 machine (SSH port) | service | setting |
+  |---|---|---|---|
+  | 8000 | machine1 (50000) → `127.0.0.1:4001` | LiteLLM gateway, incl. Hy-SimulMT | `RoomAgent:SimulMT:RealtimeUrl` = `ws://127.0.0.1:8000/v1/realtime` |
+  | 8001 | machine2 (50001) → `127.0.0.1:8000` | Qwen chat model | `Agent:BaseUrl` = `http://127.0.0.1:8001/v1` |
+  | 30000 | machine2 (50001) → `127.0.0.1:8080` | ComfyUI (basic auth) | `ComfyUI:BaseUrl` = `http://127.0.0.1:30000` |
+
+  - Each H200 runs the systemd service `talko-tunnel` (`/etc/systemd/system/talko-tunnel.service`), which restarts the tunnel after drops and reboots. Check with `systemctl status talko-tunnel`.
+  - Each uses its own key `~/.ssh/talko_tunnel`. In bob's `~/.ssh/authorized_keys` on talko, these keys are limited to forwarding: `restrict,port-forwarding,permitlisten=...`, with no shell and no other ports.
+  - The tunnels skip machine1's Caddy on purpose: Caddy only answers requests for host `72.146.43.227`.
+  - Check from talko: `curl -s http://127.0.0.1:8000/v1/models -H "Authorization: Bearer <key>"`.
+  - The room agent sets `RoomAgent:BindAddress` to `172.16.0.4`. Browsers reach it through coturn, which allows that one private address (`allowed-peer-ip`).
