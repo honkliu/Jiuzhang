@@ -197,6 +197,9 @@ builder.Services.AddCors(options =>
 builder.Services.AddSignalR();
 builder.Services.Configure<RoomCallOptions>(builder.Configuration.GetSection(RoomCallOptions.SectionName));
 builder.Services.AddSingleton<KanKan.API.Services.RoomCall.RoomRegistry>();
+builder.Services.AddSingleton<KanKan.API.Services.RoomAgent.RoomAgentIdentity>();
+builder.Services.Configure<KanKan.API.Options.RoomAgentOptions>(builder.Configuration.GetSection(KanKan.API.Options.RoomAgentOptions.SectionName));
+builder.Services.AddSingleton<KanKan.API.Services.RoomAgent.RoomAgentManager>();
 
 // Register repositories and services
 builder.Services.AddSingleton<MongoAccessConfigService>();

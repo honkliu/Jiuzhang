@@ -296,6 +296,7 @@ sudo docker run -d --name kanui --network host --restart unless-stopped \
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/            # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/square      # 200 (page routes fall back to index.html)
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/api/chat    # 401
 ```
 
@@ -401,7 +402,12 @@ The config also limits abuse:
 
 **Check:**
 - `sudo ss -lunpt | grep 3478` shows `turnserver` on TCP and UDP.
-- Make a call between two phones on mobile data (not Wi-Fi). Video should connect.
+- Test a call with `/square`, the guest call page; it needs no account.
+  1. On a phone using mobile data (not Wi-Fi), open `https://$DOMAIN/square`. Enter a name, leave the room id empty, and start a room.
+  2. Send the address bar link (`/square?room=...&token=...`) to a second device on a different network, and join from there.
+  3. Both sides should see and hear each other.
+
+  Two phones on mobile data usually can't connect directly, so the call has to go through coturn. If it stays on "connecting", check the Azure firewall rules (Step 0.1) and that `<TURN_SECRET>` matches in both files.
 
 **Optional: cap the total relay bandwidth (Azure bills outgoing traffic).** Copy `/mnt/data/coturn/turn-shape.sh` and `/etc/systemd/system/turn-shape.service` from talko. The script limits only coturn's outgoing packets, to `RATE=4mbit`. Then:
 

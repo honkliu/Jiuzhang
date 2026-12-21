@@ -24,6 +24,7 @@ import {
   MicOff as MicOffIcon,
   OpenInFull as ExpandIcon,
   Send as SendIcon,
+  SmartToy as AgentIcon,
   ViewSidebar as SpeakerIcon,
   Videocam as VideocamIcon,
   VideocamOff as VideocamOffIcon,
@@ -43,6 +44,7 @@ interface TileModel {
   name: string;
   stream: MediaStream | null;
   self: boolean;
+  agent?: boolean;
   route?: RoomRoute | null;
   audioEnabled: boolean;
   videoEnabled: boolean;
@@ -89,6 +91,7 @@ const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, conne
         data-testid={tile.testId}
         data-peer-id={tile.peerId}
         data-name={tile.name}
+        data-agent={tile.agent ? 'true' : undefined}
         data-role={role}
         data-connection-state={tile.connectionState}
         data-audio={tile.audioEnabled ? 'on' : 'off'}
@@ -111,9 +114,13 @@ const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, conne
         />
         {!tile.videoEnabled && (
           <BoxAny sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Typography variant={role === 'thumb' ? 'h6' : 'h4'} sx={{ color: 'grey.500' }}>
-              {tile.name.slice(0, 1).toUpperCase()}
-            </Typography>
+            {tile.agent ? (
+              <AgentIcon sx={{ fontSize: role === 'thumb' ? 32 : 56, color: 'grey.500' }} />
+            ) : (
+              <Typography variant={role === 'thumb' ? 'h6' : 'h4'} sx={{ color: 'grey.500' }}>
+                {tile.name.slice(0, 1).toUpperCase()}
+              </Typography>
+            )}
           </BoxAny>
         )}
         <BoxAny
@@ -129,7 +136,7 @@ const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, conne
             textShadow: '0 0 3px #000',
           }}
         >
-          {!tile.audioEnabled && <MicOffIcon sx={{ fontSize: 16 }} data-testid="tile-muted" />}
+          {!tile.audioEnabled && !tile.agent && <MicOffIcon sx={{ fontSize: 16 }} data-testid="tile-muted" />}
           <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
             {tile.name}
           </Typography>
@@ -179,7 +186,8 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
   useEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [call.messages.length, compact]);
+    // A live translation grows in place, so follow its text too, not only new messages.
+  }, [call.messages.length, call.messages[call.messages.length - 1]?.text, compact]);
   useEffect(() => () => onTyping?.(false), []);
 
   // Floating over the video while typing, only the latest few lines are kept in view.
@@ -235,6 +243,7 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
             key={m.id}
             data-testid="room-chat-message"
             data-self={String(m.self)}
+            data-partial={m.partial ? 'true' : undefined}
             sx={{
               alignSelf: m.self ? 'flex-end' : 'flex-start',
               maxWidth: '90%',
@@ -248,7 +257,7 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
             <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, opacity: 0.85 }}>
               {m.name} · {new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </Typography>
-            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...(m.partial && { opacity: 0.7, fontStyle: 'italic' }) }}>
               {m.text}
             </Typography>
           </BoxAny>
@@ -387,6 +396,7 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
   const [pinned, setPinned] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [seen, setSeen] = useState(0);
   const [flash, setFlash] = useState<number | null>(null);
   const [size, setSize] = useState(loadSize);
@@ -494,6 +504,7 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
       name: peer.name,
       stream: peer.stream,
       self: false,
+      agent: peer.isAgent,
       route: peer.route,
       audioEnabled: peer.audioEnabled,
       videoEnabled: peer.videoEnabled,
@@ -511,6 +522,18 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
   const fit = fitGrid(tiles.length, gridBox.width, gridBox.height, GRID_GAP);
   const sized = fit.tileWidth > 0;
   const chatBeside = paper.width >= 640;
+  const agentPresent = call.participants.some((peer) => peer.isAgent);
+  const inviteAgent = async () => {
+    setInviting(true);
+    try {
+      const error = await roomCall.inviteAgent();
+      // The agent's replies and translations arrive in the chat.
+      if (error) setEnded(t(`roomCall.agentError.${error}`));
+      else setChatOpen(true);
+    } finally {
+      setInviting(false);
+    }
+  };
 
   const stage =
     layout === 'grid' ? (
@@ -761,6 +784,19 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
               </IconButton>
             </Tooltip>
           )}
+          <Tooltip title={agentPresent ? t('roomCall.agentJoined') : t('roomCall.inviteAgent')}>
+            <span>
+              <IconButton
+                data-testid="room-call-invite-agent"
+                aria-label={t('roomCall.inviteAgent')}
+                onClick={() => void inviteAgent()}
+                disabled={inviting || agentPresent}
+                color={agentPresent ? 'primary' : 'default'}
+              >
+                <AgentIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
           <Tooltip title={t('roomCall.chat')}>
             <IconButton data-testid="room-chat-toggle" aria-pressed={chatOpen} color={chatOpen ? 'primary' : 'default'} onClick={() => setChatOpen((value) => !value)}>
               <Badge badgeContent={unread} color="error" data-testid={unread ? 'room-chat-unread' : undefined}>

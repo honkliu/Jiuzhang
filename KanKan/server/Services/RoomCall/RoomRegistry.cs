@@ -4,7 +4,8 @@ using Microsoft.Extensions.Options;
 
 namespace KanKan.API.Services.RoomCall;
 
-public sealed record RoomPeer(string Id, string Name, bool IsCreator);
+/// <param name="IsAgent">The member is KanKan's AI room agent rather than a person.</param>
+public sealed record RoomPeer(string Id, string Name, bool IsCreator, bool IsAgent = false);
 
 public static class RoomJoinErrors
 {
@@ -69,7 +70,7 @@ public sealed partial class RoomRegistry
     }
 
     /// <summary>Adds a member. A member already in a room must leave it first.</summary>
-    public RoomJoinOutcome Join(string memberId, string? roomId, string? token, string? name)
+    public RoomJoinOutcome Join(string memberId, string? roomId, string? token, string? name, bool isAgent = false)
     {
         var normalizedRoom = NormalizeRoomId(roomId);
         if (normalizedRoom is null)
@@ -93,12 +94,15 @@ public sealed partial class RoomRegistry
             }
             else
             {
+                // The agent only ever joins rooms that people are already in.
+                if (isAgent)
+                    return new RoomJoinOutcome(RoomJoinErrors.InvalidRoom, normalizedRoom, null, Array.Empty<RoomPeer>());
                 room = new Room(normalizedToken);
                 _rooms[normalizedRoom] = room;
             }
 
             var peers = room.Members.ToList();
-            var self = new RoomPeer(memberId, NormalizeName(name), IsCreator: room.Members.Count == 0);
+            var self = new RoomPeer(memberId, NormalizeName(name), IsCreator: room.Members.Count == 0, IsAgent: isAgent);
             room.Members.Add(self);
             _roomByMember[memberId] = normalizedRoom;
             return new RoomJoinOutcome(null, normalizedRoom, self, peers);
@@ -126,6 +130,17 @@ public sealed partial class RoomRegistry
             return _roomByMember.TryGetValue(memberId, out var a)
                 && _roomByMember.TryGetValue(otherMemberId, out var b)
                 && a == b;
+        }
+    }
+
+    /// <summary>The room a person is in and its token; null for the agent or a member in no room.</summary>
+    public (string RoomId, string Token)? RoomOfPerson(string memberId)
+    {
+        lock (_lock)
+        {
+            if (!_roomByMember.TryGetValue(memberId, out var roomId)) return null;
+            var room = _rooms[roomId];
+            return room.Members.Any(m => m.Id == memberId && !m.IsAgent) ? (roomId, room.Token) : null;
         }
     }
 

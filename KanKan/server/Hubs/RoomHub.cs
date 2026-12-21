@@ -24,19 +24,25 @@ public sealed class RoomHub : Hub
     private readonly RoomRegistry _rooms;
     private readonly RoomCallOptions _options;
     private readonly ILogger<RoomHub> _logger;
+    private readonly KanKan.API.Services.RoomAgent.RoomAgentIdentity _agentIdentity;
+    private readonly KanKan.API.Services.RoomAgent.RoomAgentManager _agents;
 
-    public RoomHub(RoomRegistry rooms, IOptions<RoomCallOptions> options, ILogger<RoomHub> logger)
+    public RoomHub(RoomRegistry rooms, IOptions<RoomCallOptions> options, ILogger<RoomHub> logger,
+        KanKan.API.Services.RoomAgent.RoomAgentIdentity agentIdentity, KanKan.API.Services.RoomAgent.RoomAgentManager agents)
     {
         _rooms = rooms;
         _options = options.Value;
         _logger = logger;
+        _agentIdentity = agentIdentity;
+        _agents = agents;
     }
 
     public async Task<RoomJoinResult> Join(string roomId, string? token, string? name)
     {
         await LeaveCurrentRoomAsync();
 
-        var outcome = _rooms.Join(Context.ConnectionId, roomId, token, name);
+        var isAgent = _agentIdentity.IsAgent(Context.GetHttpContext());
+        var outcome = _rooms.Join(Context.ConnectionId, roomId, token, name, isAgent);
         if (!outcome.Ok || outcome.Self is null)
             return new RoomJoinResult(false, outcome.Error, outcome.RoomId, null, false, Array.Empty<RoomPeer>(), Array.Empty<RoomIceServer>());
 
@@ -57,6 +63,19 @@ public sealed class RoomHub : Hub
     }
 
     public Task Leave() => LeaveCurrentRoomAsync();
+
+    /// <summary>
+    /// Brings KanKan's AI room agent into the caller's room. Returns an error code, or null once
+    /// the agent has joined (or was already there); it then connects to everyone like a newcomer.
+    /// </summary>
+    public async Task<string?> InviteAgent()
+    {
+        var room = _rooms.RoomOfPerson(Context.ConnectionId);
+        if (room is null) return RoomJoinErrors.InvalidRoom;
+        var error = await _agents.InviteAsync(room.Value.RoomId, room.Value.Token, Context.ConnectionAborted);
+        _logger.LogInformation("Room {RoomId}: {MemberId} invited the agent ({Result})", room.Value.RoomId, Context.ConnectionId, error ?? "ok");
+        return error;
+    }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
