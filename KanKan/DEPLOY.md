@@ -531,4 +531,5 @@ talko works, but it was set up by hand over time and differs from this guide:
   - Each uses its own key `~/.ssh/talko_tunnel`. In bob's `~/.ssh/authorized_keys` on talko, these keys are limited to forwarding: `restrict,port-forwarding,permitlisten=...`, with no shell and no other ports.
   - The tunnels skip machine1's Caddy on purpose: Caddy only answers requests for host `72.146.43.227`.
   - Check from talko: `curl -s http://127.0.0.1:8000/v1/models -H "Authorization: Bearer <key>"`.
+  - Port 8000 is public over plain HTTP. Talko has `GatewayPorts clientspecified` in `/etc/ssh/sshd_config.d/gatewayports.conf`, machine1's key has `permitlisten="0.0.0.0:8000"`, and its tunnel uses `-R 0.0.0.0:8000:127.0.0.1:4001`. Talko's NSG must allow inbound TCP 8000. Ports 8001 and 30000 stay localhost-only.
   - The room agent sets `RoomAgent:BindAddress` to `172.16.0.4`. Browsers reach it through coturn, which allows that one private address (`allowed-peer-ip`).
