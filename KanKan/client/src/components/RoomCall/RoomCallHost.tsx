@@ -24,7 +24,7 @@ import {
   MicOff as MicOffIcon,
   OpenInFull as ExpandIcon,
   Send as SendIcon,
-  SmartToy as AgentIcon,
+  AutoAwesome as AgentIcon,
   ViewSidebar as SpeakerIcon,
   Videocam as VideocamIcon,
   VideocamOff as VideocamOffIcon,
@@ -97,7 +97,7 @@ const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, conne
         data-audio={tile.audioEnabled ? 'on' : 'off'}
         data-video={tile.videoEnabled ? 'on' : 'off'}
         onClick={onClick}
-        sx={{ position: 'relative', bgcolor: '#111', borderRadius: 1, overflow: 'hidden', minWidth: 0, cursor: 'pointer', ...size }}
+        sx={{ position: 'relative', bgcolor: '#111', ...(tile.agent && { background: 'linear-gradient(160deg, #1f1b3d 0%, #0d1424 100%)' }), borderRadius: 1, overflow: 'hidden', minWidth: 0, cursor: 'pointer', ...size }}
       >
         <video
           ref={videoRef}
@@ -115,7 +115,21 @@ const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, conne
         {!tile.videoEnabled && (
           <BoxAny sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {tile.agent ? (
-              <AgentIcon sx={{ fontSize: role === 'thumb' ? 32 : 56, color: 'grey.500' }} />
+              <BoxAny
+                data-testid="room-call-agent-avatar"
+                sx={{
+                  width: role === 'main' || role === 'grid' ? 96 : 44,
+                  height: role === 'main' || role === 'grid' ? 96 : 44,
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'linear-gradient(135deg, #7c4dff 0%, #448aff 55%, #18ffff 100%)',
+                  boxShadow: '0 0 24px rgba(124, 77, 255, 0.45)',
+                }}
+              >
+                <AgentIcon sx={{ fontSize: role === 'main' || role === 'grid' ? 52 : 24, color: '#fff' }} />
+              </BoxAny>
             ) : (
               <Typography variant={role === 'thumb' ? 'h6' : 'h4'} sx={{ color: 'grey.500' }}>
                 {tile.name.slice(0, 1).toUpperCase()}

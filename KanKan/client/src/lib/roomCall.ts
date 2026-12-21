@@ -420,8 +420,9 @@ export class RoomCall {
     if (live) {
       const messages = this.snapshot.messages;
       const index = messages.findIndex((m) => m.key === live.key && m.fromId === fromId);
-      if (index >= 0) {
-        const updated = { ...messages[index], text, partial: live.partial };
+      const current = messages[index];
+      if (current) {
+        const updated = { ...current, text, partial: live.partial };
         this.update({ messages: [...messages.slice(0, index), updated, ...messages.slice(index + 1)] });
         return;
       }
