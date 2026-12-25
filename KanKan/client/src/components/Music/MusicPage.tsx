@@ -13,7 +13,6 @@ import {
   LinearProgress,
   MenuItem,
   Pagination,
-  PaginationItem,
   Paper,
   Select,
   Slider,
@@ -51,6 +50,7 @@ import {
   type MusicCatalog,
   type MusicCatalogField,
   type MusicCatalogRecord,
+  type MusicPlaybackUrl,
 } from '@/services/music.service';
 import {
   appPageContentSx,
@@ -70,6 +70,7 @@ import {
 
 const BoxAny = Box as any;
 const MUSIC_ROW_HEIGHT = 'var(--music-row-height)';
+const MUSIC_PLAYER_CONTROL_SIZE = `min(28px, calc(${MUSIC_ROW_HEIGHT} - 6px))`;
 type MusicDisplayRow =
   | { kind: 'directory'; group: MusicAlbumGroup }
   | { kind: 'track'; group: MusicAlbumGroup; record: MusicCatalogRecord }
@@ -111,11 +112,12 @@ function formatTime(seconds: number): string {
 
 export const MusicPage: React.FC = () => {
   const { t, language } = useLanguage();
-  const isNarrow = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
   const isCompact = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
   const tableContainerRef = React.useRef<HTMLDivElement | null>(null);
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const advancingRef = React.useRef(false);
+  const playbackRequestRef = React.useRef(0);
+  const nextPlaybackRef = React.useRef<{ recordId: string; playback: MusicPlaybackUrl } | null>(null);
   const selectedFilteredGroupRef = React.useRef<string | null>(null);
   const pendingDirectoryScrollRef = React.useRef<string | null>(null);
   const directoryHeadingRefs = React.useRef(new Map<string, HTMLButtonElement>());
@@ -133,8 +135,6 @@ export const MusicPage: React.FC = () => {
   const [current, setCurrent] = React.useState<MusicCatalogRecord | null>(null);
   const [queue, setQueue] = React.useState<MusicCatalogRecord[]>([]);
   const [queueIndex, setQueueIndex] = React.useState(-1);
-  const [playbackUrl, setPlaybackUrl] = React.useState('');
-  const [playbackVersion, setPlaybackVersion] = React.useState(0);
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [position, setPosition] = React.useState(0);
   const [duration, setDuration] = React.useState(0);
@@ -345,24 +345,63 @@ export const MusicPage: React.FC = () => {
     [secondaryField],
   );
 
+  const playAudio = React.useCallback((audio: HTMLAudioElement) => {
+    audio.play().catch((reason: unknown) => {
+      // Pausing or switching tracks aborts a pending play; that is not a failure.
+      if (reason instanceof DOMException && reason.name === 'AbortError') return;
+      setIsPlaying(false);
+      setError(t('music.playFailed'));
+    });
+  }, [t]);
+
   const startPlayback = React.useCallback(async (
     record: MusicCatalogRecord,
     nextQueue: MusicCatalogRecord[],
   ) => {
+    const request = ++playbackRequestRef.current;
+    advancingRef.current = true;
+    setError('');
     try {
-      setError('');
-      const playback = await musicService.createPlaybackUrl(record.id);
+      const prefetched = nextPlaybackRef.current;
+      // Mobile browsers may suspend the page between tracks, so a prefetched track must start
+      // synchronously, without awaiting anything.
+      const playback = prefetched?.recordId === record.id
+        && Date.parse(prefetched.playback.expiresAt) > Date.now()
+        ? prefetched.playback
+        : await musicService.createPlaybackUrl(record.id);
+      const audio = audioRef.current;
+      if (request !== playbackRequestRef.current || !audio) return;
       setCurrent(record);
       setQueue(nextQueue);
       setQueueIndex(nextQueue.findIndex((item) => item.id === record.id));
-      setPlaybackUrl(playback.url);
-      setPlaybackVersion((version) => version + 1);
       setPosition(0);
+      audio.src = playback.url;
+      audio.volume = 0.8;
+      playAudio(audio);
       advancingRef.current = false;
     } catch {
+      if (request !== playbackRequestRef.current) return;
+      advancingRef.current = false;
       setError(t('music.playFailed'));
     }
-  }, [t]);
+  }, [playAudio, t]);
+
+  React.useEffect(() => {
+    nextPlaybackRef.current = null;
+    const next = queueIndex >= 0 ? queue[queueIndex + 1] : undefined;
+    if (!next) return;
+    let active = true;
+    musicService.createPlaybackUrl(next.id)
+      .then((playback) => {
+        if (active) nextPlaybackRef.current = { recordId: next.id, playback };
+      })
+      .catch(() => {
+        // startPlayback requests the URL again, and reports any failure, when the track is due.
+      });
+    return () => {
+      active = false;
+    };
+  }, [queue, queueIndex]);
 
   const playAlbum = React.useCallback((group: MusicAlbumGroup) => {
     void startPlayback(group.records[0], group.records);
@@ -375,7 +414,6 @@ export const MusicPage: React.FC = () => {
       setIsPlaying(false);
       return;
     }
-    advancingRef.current = true;
     void startPlayback(queue[nextIndex], queue);
   }, [queue, queueIndex, startPlayback]);
 
@@ -384,13 +422,9 @@ export const MusicPage: React.FC = () => {
     if (!audio || !current) return;
     const start = current.playback.startSeconds ?? 0;
     const end = current.playback.endSeconds;
-    audio.currentTime = start;
-    audio.volume = 0.8;
+    if (start > 0) audio.currentTime = start;
     setDuration(end != null ? Math.max(0, end - start) : Math.max(0, audio.duration - start));
-    audio.play()
-      .then(() => setIsPlaying(true))
-      .catch(() => setError(t('music.playFailed')));
-  }, [current, t]);
+  }, [current]);
 
   const handleTimeUpdate = React.useCallback(() => {
     const audio = audioRef.current;
@@ -400,7 +434,6 @@ export const MusicPage: React.FC = () => {
     setPosition(Math.max(0, audio.currentTime - start));
     if (end != null && audio.currentTime >= end - 0.1 && !advancingRef.current) {
       audio.pause();
-      advancingRef.current = true;
       playAdjacent(1);
     }
   }, [current, playAdjacent]);
@@ -416,14 +449,12 @@ export const MusicPage: React.FC = () => {
         setPosition(0);
         advancingRef.current = false;
       }
-      audio.play()
-        .then(() => setIsPlaying(true))
-        .catch(() => setError(t('music.playFailed')));
+      playAudio(audio);
     } else {
       audio.pause();
       setIsPlaying(false);
     }
-  }, [current, t]);
+  }, [current, playAudio]);
   const pageRange = t('music.pageRange')
     .replace('{from}', String(firstRow))
     .replace('{to}', String(lastRow))
@@ -488,6 +519,72 @@ export const MusicPage: React.FC = () => {
       borderRightColor: 'divider',
     },
   } as const;
+
+  const player = (
+    <BoxAny
+      data-testid="music-player"
+      aria-hidden={!current}
+      sx={{
+        flex: 1,
+        minWidth: 0,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1,
+        visibility: current ? 'visible' : 'hidden',
+        '&& .MuiIconButton-root': {
+          width: MUSIC_PLAYER_CONTROL_SIZE,
+          height: MUSIC_PLAYER_CONTROL_SIZE,
+          minWidth: MUSIC_PLAYER_CONTROL_SIZE,
+          minHeight: MUSIC_PLAYER_CONTROL_SIZE,
+          p: 0,
+        },
+      }}
+    >
+      <Typography
+        data-testid="music-current-title"
+        noWrap
+        variant="caption"
+        title={`${recordTitle(current)} | ${recordSubtitle(current)}`}
+        sx={{ flex: '2 1 0', minWidth: 0, fontWeight: 600, color: 'primary.main' }}
+      >
+        {recordTitle(current)}
+      </Typography>
+      <Slider
+        size="small"
+        aria-label={t('music.seek')}
+        aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
+        disabled={!current}
+        min={0}
+        max={Math.max(duration, 0.1)}
+        value={Math.min(position, Math.max(duration, 0.1))}
+        onChange={(_, value) => {
+          const next = Array.isArray(value) ? value[0] : value;
+          const audio = audioRef.current;
+          if (!audio || !current) return;
+          audio.currentTime = (current.playback.startSeconds ?? 0) + next;
+          setPosition(next);
+        }}
+        sx={{
+          flex: '1 1 0',
+          minWidth: 24,
+          maxWidth: 240,
+          py: 1,
+          '@media (pointer: coarse)': { py: 1 },
+        }}
+      />
+      <Stack direction="row" spacing={0.25} alignItems="center" sx={{ flexShrink: 0 }}>
+        <IconButton size="small" aria-label={t('music.previousTrack')} disabled={!current || queueIndex <= 0} onClick={() => playAdjacent(-1)}>
+          <SkipPreviousIcon fontSize="small" />
+        </IconButton>
+        <IconButton size="small" color="primary" aria-label={t(isPlaying ? 'music.pause' : 'music.play')} title={`${recordTitle(current)} | ${recordSubtitle(current)}`} disabled={!current} onClick={togglePlayback}>
+          {isPlaying ? <PauseIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
+        </IconButton>
+        <IconButton size="small" aria-label={t('music.nextTrack')} disabled={!current || queueIndex < 0 || queueIndex >= queue.length - 1} onClick={() => playAdjacent(1)}>
+          <SkipNextIcon fontSize="small" />
+        </IconButton>
+      </Stack>
+    </BoxAny>
+  );
 
   return (
     <>
@@ -641,7 +738,12 @@ export const MusicPage: React.FC = () => {
                       <TableRow sx={{ height: MUSIC_ROW_HEIGHT }}>
                         {visibleFields.map((field) => (
                           <TableCell key={field.key} sx={{ bgcolor: 'background.paper', fontWeight: 700, whiteSpace: 'nowrap', py: { md: 0.25 } }}>
-                            {fieldLabel(field, language)}
+                            {field === primaryField ? (
+                              <Stack direction="row" spacing={1} alignItems="center" sx={{ maxWidth: 'calc(100vw - 67px)' }}>
+                                <span>{fieldLabel(field, language)}</span>
+                                {player}
+                              </Stack>
+                            ) : fieldLabel(field, language)}
                           </TableCell>
                         ))}
                       </TableRow>
@@ -825,8 +927,8 @@ export const MusicPage: React.FC = () => {
                                         <Typography
                                           noWrap
                                           variant="body2"
-                                          fontWeight={400}
-                                          color={isSelected(row.group.id, record.id) ? 'primary.main' : 'text.primary'}
+                                          fontWeight={record.id === current?.id ? 700 : 400}
+                                          color={record.id === current?.id || isSelected(row.group.id, record.id) ? 'primary.main' : 'text.primary'}
                                         >
                                           {renderValue(record, field)}
                                         </Typography>
@@ -853,174 +955,46 @@ export const MusicPage: React.FC = () => {
                   </BoxAny>
                 </TableContainer>
             </Paper>
-              <BoxAny
-                data-testid="music-pagination"
+            <BoxAny
+              data-testid="music-pagination"
+              sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 32, flexShrink: 0 }}
+            >
+              <Pagination
+                disabled={loading || filteredRecords.length === 0}
+                count={pageCount}
+                page={currentPage}
+                onChange={(_, nextPage) => setPage(nextPage)}
+                color="primary"
+                size="small"
+                siblingCount={1}
+                boundaryCount={1}
                 sx={{
-                  display: 'grid',
-                  gridTemplateColumns: {
-                    xs: 'minmax(0, 1fr) 104px',
-                    sm: 'minmax(0, 1fr) 224px',
-                    md: '224px minmax(0, 1fr) 224px',
-                  },
-                  gap: { xs: 0.25, md: 1 },
-                  alignItems: 'center',
-                  minHeight: 32,
-                  flexShrink: 0,
+                  '& .MuiPagination-ul': { flexWrap: 'nowrap' },
+                  '& .MuiPaginationItem-root': { mx: 0.125, height: 28, minHeight: 28, minWidth: 26, px: 0.5 },
                 }}
-              >
-                <BoxAny
-                  data-testid="music-player"
-                  aria-hidden={!current}
-                  sx={{
-                    minWidth: 0,
-                    height: 28,
-                    gridColumn: { xs: 1, md: 2 },
-                    display: 'grid',
-                    gridTemplateColumns: {
-                      xs: '60px minmax(24px, 1fr) 88px',
-                      md: 'minmax(0, 1fr) 96px clamp(110px, 18vw, 240px) 88px minmax(0, 1fr)',
-                    },
-                    columnGap: { xs: 0.5, md: 0.75 },
-                    rowGap: 0,
-                    alignItems: 'center',
-                    visibility: current ? 'visible' : 'hidden',
-                    '&::after': {
-                      content: '""',
-                      display: { xs: 'none', md: 'block' },
-                      gridColumn: 5,
-                      gridRow: 1,
-                    },
-                  }}
-                >
-                  <Typography
-                    data-testid="music-current-title"
-                    noWrap
-                    variant="caption"
-                    fontWeight={600}
-                    title={`${recordTitle(current)} | ${recordSubtitle(current)} | ${formatTime(position)} / ${formatTime(duration)}`}
-                    sx={{ display: { xs: 'none', md: 'block' }, textAlign: 'right', gridColumn: 1, gridRow: 1 }}
-                  >
-                    {recordTitle(current) || t('music.play')}
-                  </Typography>
-                  <Typography
-                    data-testid="music-time"
-                    noWrap
-                    variant="caption"
-                    sx={{
-                      gridColumn: { xs: 1, md: 2 },
-                      gridRow: 1,
-                      textAlign: { xs: 'center', md: 'left' },
-                      fontSize: { xs: '0.625rem', md: '0.75rem' },
-                      lineHeight: '12px',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatTime(position)} / {formatTime(duration)}
-                  </Typography>
-                  <Slider
-                    size="small"
-                    aria-label={t('music.seek')}
-                    aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
-                    disabled={!current}
-                    min={0}
-                    max={Math.max(duration, 0.1)}
-                    value={Math.min(position, Math.max(duration, 0.1))}
-                    valueLabelDisplay="auto"
-                    valueLabelFormat={formatTime}
-                    onChange={(_, value) => {
-                      const next = Array.isArray(value) ? value[0] : value;
-                      const audio = audioRef.current;
-                      if (!audio || !current) return;
-                      audio.currentTime = (current.playback.startSeconds ?? 0) + next;
-                      setPosition(next);
-                    }}
-                    sx={{
-                      py: 1,
-                      '@media (pointer: coarse)': { py: 1 },
-                      gridColumn: { xs: 2, md: 3 },
-                      gridRow: 1,
-                    }}
-                  />
-                <Stack
-                  direction="row"
-                  spacing={0.25}
-                  alignItems="center"
-                  sx={{
-                    gridColumn: { xs: 3, md: 4 },
-                    gridRow: 1,
-                    '& .MuiIconButton-root': { width: 28, height: 28, minWidth: 28, minHeight: 28, p: 0.5 },
-                  }}
-                >
-                  <IconButton size="small" aria-label={t('music.previousTrack')} disabled={!current || queueIndex <= 0} onClick={() => playAdjacent(-1)}>
-                    <SkipPreviousIcon fontSize="small" />
-                  </IconButton>
-                  <IconButton size="small" color="primary" aria-label={t(isPlaying ? 'music.pause' : 'music.play')} title={`${recordTitle(current)} | ${recordSubtitle(current)}`} disabled={!current} onClick={togglePlayback}>
-                    {isPlaying ? <PauseIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
-                  </IconButton>
-                  <IconButton size="small" aria-label={t('music.nextTrack')} disabled={!current || queueIndex < 0 || queueIndex >= queue.length - 1} onClick={() => playAdjacent(1)}>
-                    <SkipNextIcon fontSize="small" />
-                  </IconButton>
-                </Stack>
-                </BoxAny>
-                <BoxAny sx={{ gridColumn: { xs: 2, md: 3 }, minWidth: 0, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
-                  <Pagination
-                  disabled={loading || filteredRecords.length === 0}
-                  count={pageCount}
-                  page={currentPage}
-                  onChange={(_, nextPage) => setPage(nextPage)}
-                  color="primary"
-                  size="small"
-                  siblingCount={1}
-                  boundaryCount={1}
-                  renderItem={(item) => {
-                    if (item.type === 'start-ellipsis') return null;
-                    if (item.type === 'end-ellipsis') {
-                      return currentPage + (isNarrow ? 0 : 1) < pageCount - 1
-                        ? <PaginationItem {...item} /> : null;
-                    }
-                    if (item.type === 'page' && item.page !== null
-                      && item.page !== currentPage && item.page !== pageCount
-                      && (isNarrow || item.page !== currentPage + 1)) return null;
-                    return <PaginationItem {...item} />;
-                  }}
-                  sx={{
-                    '& .MuiPagination-ul': { flexWrap: 'nowrap' },
-                    '& .MuiPaginationItem-root': {
-                      mx: 0.125,
-                      height: 28,
-                      minHeight: 28,
-                      minWidth: { xs: 18, sm: 26 },
-                      px: { xs: 0.25, sm: 0.75 },
-                      fontSize: { xs: '0.75rem', sm: undefined },
-                    },
-                  }}
-                  aria-label={t('music.pagination')}
-                  getItemAriaLabel={(type, targetPage) => type === 'page'
-                    ? t('music.goToPage').replace('{page}', String(targetPage))
-                    : ['first', 'last', 'previous', 'next'].includes(type)
-                      ? t(`music.${type}Page`)
-                      : t('music.pagination')}
-                />
-                </BoxAny>
-              </BoxAny>
+                aria-label={t('music.pagination')}
+                getItemAriaLabel={(type, targetPage) => type === 'page'
+                  ? t('music.goToPage').replace('{page}', String(targetPage))
+                  : ['first', 'last', 'previous', 'next'].includes(type)
+                    ? t(`music.${type}Page`)
+                    : t('music.pagination')}
+              />
+            </BoxAny>
           </Stack>
         </Container>
       </BoxAny>
 
-      {current && (
-          <audio
-            key={playbackVersion}
-            ref={audioRef}
-            src={playbackUrl}
-            preload="metadata"
-            onLoadedMetadata={handleLoadedMetadata}
-            onTimeUpdate={handleTimeUpdate}
-            onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
-            onEnded={() => playAdjacent(1)}
-            onError={() => setError(t('music.playFailed'))}
-          />
-      )}
+      {/* One element for the whole session: mobile browsers only let an element the user started keep playing. */}
+      <audio
+        ref={audioRef}
+        preload="auto"
+        onLoadedMetadata={handleLoadedMetadata}
+        onTimeUpdate={handleTimeUpdate}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onEnded={() => { if (!advancingRef.current) playAdjacent(1); }}
+        onError={() => setError(t('music.playFailed'))}
+      />
     </>
   );
 };

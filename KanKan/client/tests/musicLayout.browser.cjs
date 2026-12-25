@@ -276,7 +276,7 @@ module.exports = async function verifyMusicLayout(page) {
       await directoryToggle.click();
       const requestCount = requests.length;
       await page.getByRole('button', { name: '播放整个专辑', exact: true }).first().click();
-      await page.locator('audio').waitFor({ state: 'attached' });
+      await page.locator('audio[src]').waitFor({ state: 'attached' });
       await page.locator('audio').evaluate(audio => audio.pause());
       assert(requests[requestCount] === '1', 'Off-page album playback must start at the first track');
       assert(await playTrack.count() === 0, 'Album playback must not expand a collapsed directory');
@@ -401,7 +401,7 @@ module.exports = async function verifyMusicLayout(page) {
       await resetFilters();
       await verify(baseline, `${width}px clear filters`);
       await playTrack.first().click();
-      await page.locator('audio').waitFor({ state: 'attached' });
+      await page.locator('audio[src]').waitFor({ state: 'attached' });
       const player = page.getByTestId('music-player');
       assert(await player.evaluate((element, maxHeight) => {
         const bounds = element.getBoundingClientRect();
@@ -415,33 +415,20 @@ module.exports = async function verifyMusicLayout(page) {
       assert(await player.getByRole('button').count() === 3
         && await player.getByRole('slider').count() === 1,
       'Inline playback must retain transport and seeking without a volume control');
-      assert(await page.getByTestId('music-time').isVisible()
-        && /^\d+:\d{2} \/ \d+:\d{2}$/.test((await page.getByTestId('music-time').textContent()).trim()),
-        'Elapsed and total playback time must remain visible');
-      if (width >= 900) {
-        assert(await player.evaluate(element => {
-          const title = element.querySelector('[data-testid="music-current-title"]');
-          const time = element.querySelector('[data-testid="music-time"]');
-          return getComputedStyle(title).textAlign === 'right'
-            && time.getBoundingClientRect().left - title.getBoundingClientRect().right <= 8;
-        }), 'Track title must be right-aligned close to the time and progress controls');
-      }
-      assert(await page.getByTestId('music-pagination').evaluate(element => {
-        const player = element.querySelector('[data-testid="music-player"]').getBoundingClientRect();
-        const time = element.querySelector('[data-testid="music-time"]').getBoundingClientRect();
-        const slider = element.querySelector('.MuiSlider-root').getBoundingClientRect();
-        const navigation = element.querySelector('nav').getBoundingClientRect();
-        const control = element.querySelector('[data-testid="music-player"] button').getBoundingClientRect();
-        const pageButton = element.querySelector('nav button').getBoundingClientRect();
-        const center = rect => rect.y + rect.height / 2;
-        return player.right <= navigation.left + 1
-          && !/第.*行/.test(element.textContent)
-          && [time, slider, control, pageButton].every(rect => Math.abs(center(rect) - center(player)) <= 1);
-      }), 'Footer must omit row counts and keep time, progress, playback and pages on the same line');
+      assert(await page.getByTestId('music-current-title').isVisible()
+        && (await page.getByTestId('music-current-title').textContent()).trim().length > 0,
+        'The playing song name must be visible at every width');
+      assert(await player.evaluate(element => {
+        const cell = element.closest('thead th');
+        const bounds = cell?.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        return cell?.cellIndex === 0 && cell.textContent.startsWith('曲名')
+          && rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+      }), 'The player must sit inside the title column header without growing it');
       await verify(baseline, `${width}px start playback`);
       await page.locator('audio').evaluate(audio => audio.pause());
       failPlayback = true;
-      await playTrack.nth(1).click();
+      await playTrack.nth(3).click();
       await page.getByRole('alert').waitFor();
       await verify(baseline, `${width}px playback error`);
       await page.getByRole('alert').getByRole('button').click();
@@ -524,7 +511,7 @@ module.exports = async function verifyMusicLayout(page) {
           await page.getByRole('button', {
             name: selection === 'song' ? '播放单曲' : '播放整个专辑', exact: true,
           }).click();
-          await page.locator('audio').waitFor({ state: 'attached' });
+          await page.locator('audio[src]').waitFor({ state: 'attached' });
           await page.locator('audio').evaluate(audio => audio.pause());
         }
         await search.hover();
@@ -685,7 +672,7 @@ module.exports = async function verifyMusicLayout(page) {
       await verifyViewportFit(viewport);
       const compactBaseline = await measure();
       await page.getByRole('button', { name: '播放整个专辑', exact: true }).first().click();
-      await page.locator('audio').waitFor({ state: 'attached' });
+      await page.locator('audio[src]').waitFor({ state: 'attached' });
       await page.locator('audio').evaluate(audio => audio.pause());
       await verifyViewportFit(viewport);
       await verify(compactBaseline, `${viewport.width}x${viewport.height} playback must not move the list`);
@@ -736,10 +723,6 @@ module.exports = async function verifyMusicLayout(page) {
         `Pagination navigation failed at ${position} page`);
       for (const width of [1280, 768, 430, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.waitForFunction((maxPages) =>
-          [...document.querySelectorAll('[data-testid="music-pagination"] button')]
-            .filter(button => /^第 \d+ 页$/.test(button.getAttribute('aria-label') ?? '')).length <= maxPages,
-        width < 600 ? 2 : 3);
         const geometry = await page.getByTestId('music-pagination').evaluate(element => {
           const bounds = element.getBoundingClientRect();
           const items = [...element.querySelectorAll('li')].map(item => item.getBoundingClientRect());
@@ -753,20 +736,11 @@ module.exports = async function verifyMusicLayout(page) {
         assert(geometry.oneRow, `${width}px ${position}: pagination icons must not wrap`);
         assert(geometry.fits, `${width}px ${position}: pagination must fit without horizontal overflow`);
         const playbackGeometry = await page.getByTestId('music-player').evaluate(element =>
-          [element, ...element.querySelectorAll('button, .MuiSlider-root, [data-testid="music-time"]')]
+          [element, ...element.querySelectorAll('button, .MuiSlider-root, [data-testid="music-current-title"]')]
             .flatMap(control => {
               const rect = control.getBoundingClientRect();
               return [rect.x, rect.width];
             }));
-        if (width >= 900) {
-          assert(await page.getByTestId('music-player').evaluate(element => {
-            const bounds = element.getBoundingClientRect();
-            const time = element.querySelector('[data-testid="music-time"]').getBoundingClientRect();
-            const buttons = [...element.querySelectorAll('button')];
-            const last = buttons[buttons.length - 1].getBoundingClientRect();
-            return Math.abs((time.left + last.right) / 2 - (bounds.left + bounds.right) / 2) <= 2;
-          }), 'Desktop time, progress and playback controls must be centered in their reserved area');
-        }
         const firstGeometry = playerGeometryByWidth.get(width);
         if (firstGeometry) {
           assert(playbackGeometry.every((value, index) => Math.abs(value - firstGeometry[index]) <= 1),
@@ -774,22 +748,40 @@ module.exports = async function verifyMusicLayout(page) {
         } else {
           playerGeometryByWidth.set(width, playbackGeometry);
         }
-        const pageNumbers = page.getByRole('button', { name: /^第 \d+ 页$/ });
-        assert(await pageNumbers.count() <= (width < 600 ? 2 : 3),
-          'Show only the current page, next page on desktop, and the final page');
         assert(await page.getByRole('button', { name: '第 23 页', exact: true }).count() === 1,
           'The final page must always be visible and directly accessible');
-        const current = Number(await page.locator('[aria-current="true"]').textContent());
-        if (current + (width < 600 ? 0 : 1) < 22) {
-          assert(await page.getByTestId('music-pagination').locator('.MuiPaginationItem-ellipsis').count() === 1,
-            'A gap before the final page must show an ellipsis');
-        }
       }
     }
     results.push({
-      pagination: '23 pages; first, middle and last; 320–1280px; final page and gap ellipsis; at most three numbers (two on mobile)',
-      inlinePlayback: 'single-line time/progress/playback/pagination; no visible row counts, volume or horizontal shifts',
+      pagination: '23 pages; first, middle and last; 320–1280px; same page numbers at every width, final page always visible',
+      inlinePlayback: 'song name/progress/playback in the title column header at every width; no volume or horizontal shifts',
     });
+    fixtureRecords = [1, 2, 3].map(index => ({
+      id: `queue-${index}`,
+      data: { title: `Queue ${index}`, album: 'Queue', directory: 'Queue', trackNumber: index },
+      playback: { relativeAudioPath: 'fixture.wav', ...(index === 2 && { startSeconds: 0.5, endSeconds: 1.5 }) },
+    }));
+    await page.goto('http://localhost/__music_layout_test');
+    await page.getByTestId('music-directory-toggle').waitFor();
+    await page.evaluate(() => {
+      window.playedElements = [];
+      document.addEventListener('playing', event => window.playedElements.push(event.target), true);
+    });
+    const queueRequestCount = requests.length;
+    await page.getByRole('button', { name: '播放整个专辑', exact: true }).click();
+    await page.waitForFunction(() => window.playedElements.length >= 3, null, { timeout: 15000 })
+      .catch(() => { throw new Error('Playing a folder must continue through every track without another tap'); });
+    assert(await page.evaluate(() => new Set(window.playedElements).size === 1),
+      'All tracks must reuse the audio element that the user activated');
+    assert(await page.getByTestId('music-current-title').textContent() === 'Queue 3',
+      'The last track must be shown while it plays');
+    assert(requests.slice(queueRequestCount).join() === 'queue-1,queue-2,queue-3',
+      'Each playback URL must be requested once, in queue order');
+    await page.getByRole('button', { name: '上一首', exact: true }).click();
+    await page.waitForFunction(() => window.playedElements.length >= 4);
+    assert(await page.getByTestId('music-current-title').textContent() === 'Queue 2',
+      'Previous must return to the preceding track');
+    results.push({ folderPlayback: 'every track plays through one audio element after a single tap' });
     return { results, playbackRequests: requests.length };
   } finally {
     await page.unroute('**/src/components/Shared/AppHeader.tsx*', routeHeader);
