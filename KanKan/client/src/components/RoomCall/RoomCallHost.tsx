@@ -1,24 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Badge,
   Box,
-  Button,
   IconButton,
   Paper,
   Snackbar,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
+  ThemeProvider,
   Tooltip,
   Typography,
+  createTheme,
+  useTheme,
 } from '@mui/material';
 import {
   CallEnd as CallEndIcon,
   Cameraswitch as CameraSwitchIcon,
   Chat as ChatIcon,
   CloseFullscreen as CollapseIcon,
-  CropSquare as SoloIcon,
+  Fullscreen as FullscreenIcon,
+  FullscreenExit as FullscreenExitIcon,
   GridView as GridIcon,
   Mic as MicIcon,
   MicOff as MicOffIcon,
@@ -35,7 +36,10 @@ import { MAX_CHAT_TEXT, SELF_TILE, fitGrid, mainTile, type RoomLayout, type Room
 
 const BoxAny = Box as any;
 
-type TileRole = 'grid' | 'main' | 'thumb' | 'pip' | 'hidden';
+/** Room kept free under the top bar and above the bottom bar for what stays when the bars fade out. */
+const BAR_SPACE = 56;
+
+type TileRole = 'grid' | 'main' | 'thumb' | 'hidden';
 
 interface TileModel {
   key: string;
@@ -55,14 +59,29 @@ interface TileProps {
   tile: TileModel;
   role: TileRole;
   fill: boolean;
-  hint: string;
-  onClick: () => void;
+  /** Longest side of a thumbnail, in pixels. */
+  thumbSize?: number;
+  /** The large picture shows its name only together with the controls. */
+  showLabel?: boolean;
+  onClick?: (e: React.MouseEvent) => void;
+  onDoubleClick?: () => void;
   connectingLabel: string;
   routeLabel: (route: RoomRoute) => { label: string; hint: string };
 }
 
-const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, connectingLabel, routeLabel }) => {
+const VideoTile: React.FC<TileProps> = ({
+  tile,
+  role,
+  fill,
+  thumbSize = 120,
+  showLabel = true,
+  onClick,
+  onDoubleClick,
+  connectingLabel,
+  routeLabel,
+}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [aspect, setAspect] = useState(4 / 3);
   const { stream } = tile;
 
   useEffect(() => {
@@ -72,125 +91,139 @@ const VideoTile: React.FC<TileProps> = ({ tile, role, fill, hint, onClick, conne
     if (stream) void video.play().catch(() => undefined);
   }, [stream]);
 
+  // A thumbnail takes the camera's own shape (which changes when a phone is turned), so nothing is cut off.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const update = () => {
+      if (video.videoWidth && video.videoHeight) setAspect(video.videoWidth / video.videoHeight);
+    };
+    update();
+    video.addEventListener('loadedmetadata', update);
+    video.addEventListener('resize', update);
+    return () => {
+      video.removeEventListener('loadedmetadata', update);
+      video.removeEventListener('resize', update);
+    };
+  }, []);
+
   const connecting = tile.connectionState !== undefined && tile.connectionState !== 'connected';
-  // Hidden tiles stay in normal flow (1px, inside a clipped strip) so they never widen the window.
   const size =
     role === 'thumb'
-      ? { flex: 'none', width: 120, height: 90 }
-      : role === 'pip'
-        ? { flex: 'none', width: 90, height: 120, boxShadow: 3, border: '1px solid rgba(255,255,255,0.4)' }
-        : role === 'hidden'
-          ? { flex: 'none', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }
-          : fill
-            ? { width: '100%', height: '100%', minHeight: 0 }
-            : { aspectRatio: '4 / 3' };
+      ? {
+          flex: 'none',
+          width: Math.round(thumbSize * Math.min(1, aspect)),
+          height: Math.round(thumbSize * Math.min(1, 1 / aspect)),
+          boxShadow: '0 0 0 1px rgba(255,255,255,0.35), 0 2px 8px rgba(0,0,0,0.5)',
+        }
+      : role === 'hidden'
+        ? { flex: 'none', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }
+        : fill
+          ? { width: '100%', height: '100%', minHeight: 0 }
+          : { aspectRatio: '4 / 3' };
+  const large = role === 'main';
+  const labelShown = !large || showLabel || connecting || (!tile.audioEnabled && !tile.agent);
 
   return (
-    <Tooltip title={hint} disableInteractive>
-      <BoxAny
-        data-testid={tile.testId}
-        data-peer-id={tile.peerId}
-        data-name={tile.name}
-        data-agent={tile.agent ? 'true' : undefined}
-        data-role={role}
-        data-connection-state={tile.connectionState}
-        data-audio={tile.audioEnabled ? 'on' : 'off'}
-        data-video={tile.videoEnabled ? 'on' : 'off'}
-        onClick={onClick}
-        sx={{ position: 'relative', bgcolor: '#111', ...(tile.agent && { background: 'linear-gradient(160deg, #1f1b3d 0%, #0d1424 100%)' }), borderRadius: 1, overflow: 'hidden', minWidth: 0, cursor: 'pointer', ...size }}
-      >
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted={tile.self}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: role === 'thumb' || role === 'pip' ? 'cover' : 'contain',
-            background: '#000',
-            visibility: tile.videoEnabled ? 'visible' : 'hidden',
-          }}
-        />
-        {!tile.videoEnabled && (
-          <BoxAny sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {tile.agent ? (
-              <BoxAny
-                data-testid="room-call-agent-avatar"
-                sx={{
-                  width: role === 'main' || role === 'grid' ? 96 : 44,
-                  height: role === 'main' || role === 'grid' ? 96 : 44,
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: 'linear-gradient(135deg, #7c4dff 0%, #448aff 55%, #18ffff 100%)',
-                  boxShadow: '0 0 24px rgba(124, 77, 255, 0.45)',
-                }}
-              >
-                <AgentIcon sx={{ fontSize: role === 'main' || role === 'grid' ? 52 : 24, color: '#fff' }} />
-              </BoxAny>
-            ) : (
-              <Typography variant={role === 'thumb' ? 'h6' : 'h4'} sx={{ color: 'grey.500' }}>
-                {tile.name.slice(0, 1).toUpperCase()}
-              </Typography>
-            )}
-          </BoxAny>
-        )}
-        <BoxAny
-          sx={{
-            position: 'absolute',
-            left: 4,
-            bottom: 4,
-            right: 4,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.5,
-            color: '#fff',
-            textShadow: '0 0 3px #000',
-          }}
-        >
-          {!tile.audioEnabled && !tile.agent && <MicOffIcon sx={{ fontSize: 16 }} data-testid="tile-muted" />}
-          <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
-            {tile.name}
-          </Typography>
-          {connecting && (
-            <Typography variant="caption" sx={{ color: 'warning.light' }}>
-              {connectingLabel}
+    <BoxAny
+      data-testid={tile.testId}
+      data-peer-id={tile.peerId}
+      data-name={tile.name}
+      data-agent={tile.agent ? 'true' : undefined}
+      data-role={role}
+      data-connection-state={tile.connectionState}
+      data-audio={tile.audioEnabled ? 'on' : 'off'}
+      data-video={tile.videoEnabled ? 'on' : 'off'}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      sx={{ position: 'relative', bgcolor: large ? '#000' : '#111', ...(tile.agent && { background: 'linear-gradient(160deg, #1f1b3d 0%, #0d1424 100%)' }), borderRadius: large ? 0 : 1, overflow: 'hidden', minWidth: 0, ...(role === 'thumb' && { cursor: 'pointer' }), ...size }}
+    >
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted={tile.self}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'contain',
+          background: '#000',
+          visibility: tile.videoEnabled ? 'visible' : 'hidden',
+        }}
+      />
+      {!tile.videoEnabled && (
+        <BoxAny sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {tile.agent ? (
+            <BoxAny
+              data-testid="room-call-agent-avatar"
+              sx={{
+                width: role === 'main' || role === 'grid' ? 96 : 44,
+                height: role === 'main' || role === 'grid' ? 96 : 44,
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'linear-gradient(135deg, #7c4dff 0%, #448aff 55%, #18ffff 100%)',
+                boxShadow: '0 0 24px rgba(124, 77, 255, 0.45)',
+              }}
+            >
+              <AgentIcon sx={{ fontSize: role === 'main' || role === 'grid' ? 52 : 24, color: '#fff' }} />
+            </BoxAny>
+          ) : (
+            <Typography variant={role === 'thumb' ? 'h6' : 'h4'} sx={{ color: 'grey.500' }}>
+              {tile.name.slice(0, 1).toUpperCase()}
             </Typography>
           )}
-          {!connecting && tile.route && (
-            <Tooltip title={routeLabel(tile.route).hint}>
-              <BoxAny
-                component="span"
-                data-testid="room-call-route"
-                sx={{
-                  flex: 'none',
-                  px: 0.75,
-                  borderRadius: 2,
-                  fontSize: 11,
-                  lineHeight: '16px',
-                  textShadow: 'none',
-                  bgcolor: tile.route === 'relay' ? 'rgba(210, 140, 30, 0.9)' : 'rgba(46, 160, 67, 0.85)',
-                }}
-              >
-                {routeLabel(tile.route).label}
-              </BoxAny>
-            </Tooltip>
-          )}
         </BoxAny>
+      )}
+      <BoxAny
+        sx={{
+          position: 'absolute',
+          ...(large ? { left: 12, top: BAR_SPACE, maxWidth: '55%' } : { left: 4, bottom: 4, right: 4 }),
+          opacity: labelShown ? 1 : 0,
+          transition: 'opacity 0.2s',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.5,
+          color: '#fff',
+          textShadow: '0 0 3px #000',
+        }}
+      >
+        {!tile.audioEnabled && !tile.agent && <MicOffIcon sx={{ fontSize: 16 }} data-testid="tile-muted" />}
+        <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
+          {tile.name}
+        </Typography>
+        {connecting && (
+          <Typography variant="caption" sx={{ color: 'warning.light' }}>
+            {connectingLabel}
+          </Typography>
+        )}
+        {!connecting && tile.route && (
+          <Tooltip title={routeLabel(tile.route).hint}>
+            <BoxAny
+              component="span"
+              data-testid="room-call-route"
+              sx={{
+                flex: 'none',
+                px: 0.75,
+                borderRadius: 2,
+                fontSize: 11,
+                lineHeight: '16px',
+                textShadow: 'none',
+                bgcolor: tile.route === 'relay' ? 'rgba(210, 140, 30, 0.9)' : 'rgba(46, 160, 67, 0.85)',
+              }}
+            >
+              {routeLabel(tile.route).label}
+            </BoxAny>
+          </Tooltip>
+        )}
       </BoxAny>
-    </Tooltip>
+    </BoxAny>
   );
 };
 
 /** Text for this call only: sent peer to peer, never stored, gone when the call ends. */
-const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; onTyping?: (typing: boolean) => void }> = ({
-  fill,
-  overlay = false,
-  compact = false,
-  onTyping,
-}) => {
+const CallChat: React.FC<{ beside: boolean }> = ({ beside }) => {
   const { t } = useLanguage();
   const call = useRoomCall();
   const [text, setText] = useState('');
@@ -201,11 +234,7 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
     // A live translation grows in place, so follow its text too, not only new messages.
-  }, [call.messages.length, call.messages[call.messages.length - 1]?.text, compact]);
-  useEffect(() => () => onTyping?.(false), []);
-
-  // Floating over the video while typing, only the latest few lines are kept in view.
-  const messages = compact ? call.messages.slice(-3) : call.messages;
+  }, [call.messages.length, call.messages[call.messages.length - 1]?.text]);
 
   const send = () => {
     if (!text.trim()) return;
@@ -220,39 +249,34 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
   return (
     <BoxAny
       data-testid="room-chat"
-      data-overlay={overlay ? 'true' : undefined}
       sx={{
         display: 'flex',
         flexDirection: 'column',
         minHeight: 0,
-        borderColor: 'divider',
-        ...(overlay
-          ? { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2, maxHeight: compact ? '45%' : '55%', pointerEvents: 'none' }
-          : fill
-            ? { width: 300, flex: 'none', borderLeft: '1px solid' }
-            : { height: 220, flex: 'none', borderTop: '1px solid' }),
+        flex: 'none',
+        bgcolor: 'background.paper',
+        ...(beside ? { width: 300 } : { height: CHAT_HEIGHT, maxHeight: '45%' }),
       }}
     >
       <BoxAny
         ref={listRef}
         data-testid="room-chat-list"
         sx={{
-          flex: overlay ? '0 1 auto' : 1,
+          flex: 1,
           minHeight: 0,
           overflowY: 'auto',
           p: 1,
           display: 'flex',
           flexDirection: 'column',
           gap: 0.75,
-          ...(overlay ? { pointerEvents: 'auto', background: 'linear-gradient(transparent, rgba(0,0,0,0.45))' } : {}),
         }}
       >
         {call.messages.length === 0 && (
-          <Typography variant="caption" color={overlay ? '#fff' : 'text.secondary'} sx={overlay ? { textShadow: '0 0 3px #000' } : undefined}>
+          <Typography variant="caption" color="text.secondary">
             {t('roomCall.chatHint')}
           </Typography>
         )}
-        {messages.map((m) => (
+        {call.messages.map((m) => (
           <BoxAny
             key={m.id}
             data-testid="room-chat-message"
@@ -264,8 +288,8 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
               px: 1,
               py: 0.5,
               borderRadius: 1.5,
-              bgcolor: m.self ? 'primary.main' : overlay ? 'rgba(0,0,0,0.6)' : 'action.hover',
-              color: m.self ? 'primary.contrastText' : overlay ? '#fff' : 'text.primary',
+              bgcolor: m.self ? 'primary.main' : 'action.hover',
+              color: m.self ? 'primary.contrastText' : 'text.primary',
             }}
           >
             <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, opacity: 0.85 }}>
@@ -278,7 +302,7 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
         ))}
       </BoxAny>
       {failed && (
-        <Typography variant="caption" color="warning.main" sx={{ px: 1, ...(overlay ? { bgcolor: 'background.paper', pointerEvents: 'auto' } : {}) }} data-testid="room-chat-failed">
+        <Typography variant="caption" color="warning.main" sx={{ px: 1 }} data-testid="room-chat-failed">
           {t('roomCall.nobody')}
         </Typography>
       )}
@@ -288,7 +312,7 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
           e.preventDefault();
           send();
         }}
-        sx={{ display: 'flex', alignItems: 'flex-end', gap: 0.5, p: 1, ...(overlay ? { bgcolor: 'background.paper', pointerEvents: 'auto' } : {}) }}
+        sx={{ display: 'flex', alignItems: 'flex-end', gap: 0.5, p: 1 }}
       >
         <TextField
           size="small"
@@ -298,8 +322,6 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
           value={text}
           placeholder={t('roomCall.chatPlaceholder')}
           inputProps={{ maxLength: MAX_CHAT_TEXT, 'data-testid': 'room-chat-input', 'aria-label': t('roomCall.chatPlaceholder') }}
-          onFocus={() => onTyping?.(true)}
-          onBlur={() => onTyping?.(false)}
           onChange={(e) => {
             setText(e.target.value);
             setFailed(false);
@@ -329,9 +351,13 @@ const CallChat: React.FC<{ fill: boolean; overlay?: boolean; compact?: boolean; 
 
 const GRID_GAP = 8;
 const MIN_WIDTH = 320;
-const MIN_HEIGHT = 300;
-const DEFAULT_SIZE = { width: 420, height: 440 };
-const SIZE_KEY = 'roomCallWindowSize';
+const MIN_HEIGHT = 240;
+/** The shape of a camera picture, so the video fills the window and the buttons float over it. */
+const DEFAULT_SIZE = { width: 420, height: 315 };
+const SIZE_KEY = 'roomCallVideoSize';
+/** The chat goes beside the video from this window width on, otherwise below it. */
+const CHAT_BESIDE_WIDTH = 640;
+const CHAT_HEIGHT = 220;
 /** The window sits this far from the right and bottom edges (above the chat input). */
 const RIGHT = 16;
 const BOTTOM = 88;
@@ -369,6 +395,8 @@ function useBoxSize<T extends HTMLElement>(): [React.RefObject<T>, { width: numb
 function useViewport() {
   const read = () => {
     const vv = window.visualViewport;
+    // Pinch zoom also shrinks the visual viewport; the call must not shrink with it.
+    if (vv && vv.scale > 1.01) return { width: window.innerWidth, height: window.innerHeight, top: 0 };
     return { width: vv?.width ?? window.innerWidth, height: vv?.height ?? window.innerHeight, top: vv?.offsetTop ?? 0 };
   };
   const [viewport, setViewport] = useState(read);
@@ -390,33 +418,42 @@ function useViewport() {
   return viewport;
 }
 
-/** Below this width the call takes the whole screen and the chat floats over the video. */
-const PHONE_WIDTH = 600;
-
 const clamp = (value: number, min: number, max: number) => Math.max(Math.min(value, max), Math.min(min, max));
 
-const isPhone = () => window.innerWidth < PHONE_WIDTH;
-/** How long an incoming message shows over the video on a phone while the chat is closed. */
+/** How long an incoming message shows over the video while the chat is closed. */
 const FLASH_MS = 4000;
+/** The controls fade out this long after the last tap or mouse move. */
+const CONTROLS_MS = 4000;
+
+/** See-through controls that stay readable over any picture. */
+const glass = { bgcolor: 'rgba(90,90,90,0.5)', backdropFilter: 'blur(8px)', color: '#fff' } as const;
+const roundButton = {
+  ...glass,
+  width: 44,
+  height: 44,
+  '&:hover': { bgcolor: 'rgba(120,120,120,0.6)' },
+  '&.Mui-disabled': { bgcolor: 'rgba(90,90,90,0.3)' },
+} as const;
+const smallButton = { ...roundButton, width: 32, height: 32, flexShrink: 0 } as const;
+const offButton = { ...roundButton, color: 'error.light' } as const;
+const pill = { ...glass, px: 1.5, py: 0.5, borderRadius: 4, maxWidth: '100%' } as const;
 
 /** App-level call window; mounted once so a call survives navigation. */
-export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialExpanded = false }) => {
+export const RoomCallHost: React.FC = () => {
   const { t } = useLanguage();
   const call = useRoomCall();
-  const [expanded, setExpanded] = useState(initialExpanded);
+  const [expanded, setExpanded] = useState(true);
   const [ended, setEnded] = useState<string | null>(null);
-  // On a phone the other person fills the screen and you are a small picture in the corner.
-  const [layout, setLayout] = useState<RoomLayout>(() => (isPhone() ? 'speaker' : 'grid'));
+  // One person fills the window and the others are small pictures in the corner.
+  const [layout, setLayout] = useState<RoomLayout>('speaker');
   const [pinned, setPinned] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [typing, setTyping] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [seen, setSeen] = useState(0);
   const [flash, setFlash] = useState<number | null>(null);
   const [size, setSize] = useState(loadSize);
   const viewport = useViewport();
-  const phone = viewport.width < PHONE_WIDTH;
-  const [paperRef, paper] = useBoxSize<HTMLDivElement>();
+  const [videoRef, videoBox] = useBoxSize<HTMLDivElement>();
   const [gridRef, gridBox] = useBoxSize<HTMLDivElement>();
 
   useEffect(() => {
@@ -425,15 +462,14 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
 
   useEffect(() => {
     if (call.status === 'idle') {
-      setExpanded(initialExpanded);
-      setLayout(isPhone() ? 'speaker' : 'grid');
+      setExpanded(true);
+      setLayout('speaker');
       setPinned(null);
       setChatOpen(false);
-      setTyping(false);
       setSeen(0);
       setFlash(null);
     }
-  }, [call.status, initialExpanded]);
+  }, [call.status]);
 
   const lastMessage = call.messages.length ? call.messages[call.messages.length - 1] : null;
   const lastMessageId = lastMessage?.id ?? 0;
@@ -444,27 +480,101 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
   // A new message from someone else, not yet read in the chat.
   const unreadLast = lastMessage && !lastMessage.self && lastMessage.id > seen ? lastMessage.id : 0;
   useEffect(() => {
-    if (!phone || chatOpen || !unreadLast) return setFlash(null);
+    if (chatOpen || !unreadLast) return setFlash(null);
     setFlash(unreadLast);
     const timer = window.setTimeout(() => setFlash(null), FLASH_MS);
     return () => window.clearTimeout(timer);
-  }, [phone, chatOpen, unreadLast]);
+  }, [chatOpen, unreadLast]);
+
+  // The controls float over the video: a tap or a mouse move shows them, and they fade out when left alone.
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const pointerType = useRef('mouse');
+  const fadeTimer = useRef(0);
+  const [awake, setAwake] = useState(true);
+  const active = call.status !== 'idle';
+  const held = call.status !== 'joined';
+  const controlsShown = held || awake;
+  const wake = useCallback(() => {
+    const inUse = () =>
+      overlayRef.current?.querySelector(pointerType.current === 'mouse' ? '[data-bar]:hover, [data-bar] :focus-visible' : '[data-bar] :focus-visible');
+    const arm = () => {
+      window.clearTimeout(fadeTimer.current);
+      fadeTimer.current = window.setTimeout(() => (inUse() ? arm() : setAwake(false)), CONTROLS_MS);
+    };
+    setAwake(true);
+    arm();
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    wake();
+    return () => window.clearTimeout(fadeTimer.current);
+  }, [active, held, wake]);
+  useEffect(() => {
+    if (!active) return;
+    // Faded-out buttons cannot take the focus, so Tab brings them back first.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') wake();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, wake]);
+  const onStageClick = () => {
+    if (pointerType.current !== 'mouse' && controlsShown && !held) {
+      window.clearTimeout(fadeTimer.current);
+      setAwake(false);
+    } else {
+      wake();
+    }
+  };
+
+  // Real full screen, where the browser has it (iPhone Safari does not); only what the call turned on is turned off.
+  const [fullscreen, setFullscreen] = useState(false);
+  const ownFullscreen = useRef(false);
+  useEffect(() => {
+    const onChange = () => {
+      setFullscreen(!!document.fullscreenElement);
+      if (!document.fullscreenElement) ownFullscreen.current = false;
+    };
+    onChange();
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const enterFullscreen = () => {
+    document.documentElement
+      .requestFullscreen({ navigationUI: 'hide' })
+      .then(() => {
+        ownFullscreen.current = true;
+      })
+      .catch(() => undefined);
+  };
+  useEffect(() => {
+    if ((!active || !expanded) && ownFullscreen.current && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  }, [active, expanded]);
+
+  const outerTheme = useTheme();
+  const overlayTheme = useMemo(
+    () => createTheme({ palette: { mode: 'dark', primary: outerTheme.palette.primary }, typography: { fontFamily: outerTheme.typography.fontFamily } }),
+    [outerTheme],
+  );
 
   const maxWidth = viewport.width - RIGHT * 2;
   const maxHeight = viewport.height - BOTTOM - TOP_MARGIN;
   const width = clamp(size.width, MIN_WIDTH, maxWidth);
-  const height = clamp(size.height, MIN_HEIGHT, maxHeight);
+  const chatBeside = (expanded ? viewport.width : width) >= CHAT_BESIDE_WIDTH;
+  // Opening the chat below makes the window taller instead of squeezing the video.
+  const chatBelow = chatOpen && !chatBeside ? CHAT_HEIGHT : 0;
+  const height = clamp(size.height + chatBelow, MIN_HEIGHT, maxHeight);
 
   /** Drag the left edge, the top edge or the top-left corner; the window grows towards the drag. */
   const startResize = (horizontal: boolean, vertical: boolean) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
     const start = { x: e.clientX, y: e.clientY, width, height };
-    let latest = { width, height };
+    let latest = size;
     const move = (ev: PointerEvent) => {
       latest = {
         width: horizontal ? clamp(start.width + start.x - ev.clientX, MIN_WIDTH, maxWidth) : start.width,
-        height: vertical ? clamp(start.height + start.y - ev.clientY, MIN_HEIGHT, maxHeight) : start.height,
+        height: vertical ? Math.max(MIN_HEIGHT, clamp(start.height + start.y - ev.clientY, MIN_HEIGHT, maxHeight) - chatBelow) : size.height,
       };
       setSize(latest);
     };
@@ -528,14 +638,10 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
   const main = mainTile(call.participants.map((p) => p.id), pinned);
   const mainModel = tiles.find((tile) => tile.key === main) ?? tiles[0];
   const others = tiles.filter((tile) => tile !== mainModel);
-  const showNext = () => {
-    const keys = tiles.map((tile) => tile.key);
-    setPinned(keys[(keys.indexOf(mainModel.key) + 1) % keys.length]);
-  };
   // Equal tiles keep the camera's shape and are as large as the window allows: no face is cut off.
   const fit = fitGrid(tiles.length, gridBox.width, gridBox.height, GRID_GAP);
   const sized = fit.tileWidth > 0;
-  const chatBeside = paper.width >= 640;
+  const thumbSize = clamp(videoBox.width * 0.16, 110, 200);
   const agentPresent = call.participants.some((peer) => peer.isAgent);
   const inviteAgent = async () => {
     setInviting(true);
@@ -560,7 +666,6 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
           flex: 1,
           minHeight: 0,
           overflow: 'hidden',
-          p: 1,
           display: 'grid',
           gap: `${GRID_GAP}px`,
           justifyContent: 'center',
@@ -576,8 +681,7 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
             tile={tile}
             role="grid"
             fill={sized}
-            hint={phone ? '' : t('roomCall.pinHint')}
-            onClick={() => {
+            onDoubleClick={() => {
               setPinned(tile.key);
               setLayout('speaker');
             }}
@@ -589,32 +693,39 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
       <BoxAny
         data-testid="room-call-tiles"
         data-layout={layout}
-        sx={{ flex: 1, minHeight: 0, p: phone ? 0 : 1, display: 'flex', flexDirection: 'column', gap: 1, position: 'relative' }}
+        sx={{ flex: 1, minHeight: 0, position: 'relative' }}
       >
-        <BoxAny sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <BoxAny sx={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-            <VideoTile key={mainModel.key} tile={mainModel} role="main" fill hint={tiles.length > 1 && !phone ? t('roomCall.nextHint') : ''} onClick={showNext} {...tileLabels} />
-          </BoxAny>
-        </BoxAny>
-        {/* Hidden tiles stay mounted so everyone is still heard in the single layout. */}
+        <VideoTile key={mainModel.key} tile={mainModel} role="main" fill showLabel={controlsShown} {...tileLabels} />
+        {/* Hidden tiles stay mounted so everyone is still heard when only one person is shown. */}
         {others.length > 0 && (
           <BoxAny
-            sx={
-              layout === 'solo'
-                ? { display: 'flex', height: 0, overflow: 'hidden' }
-                : phone
-                  ? { position: 'absolute', top: 8, right: 8, zIndex: 1, display: 'flex', flexDirection: 'column', gap: 1, maxHeight: 'calc(100% - 16px)', overflowY: 'auto' }
-                  : { display: 'flex', gap: 1, overflowX: 'auto', overflowY: 'hidden', flex: 'none' }
-            }
+            sx={{
+              position: 'absolute',
+              top: BAR_SPACE,
+              right: 8,
+              zIndex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              gap: 1,
+              p: '1px',
+              maxHeight: `calc(100% - ${BAR_SPACE * 2 + 8}px)`,
+              overflowX: 'hidden',
+              overflowY: 'auto',
+              ...(layout === 'solo' && { height: 0, p: 0, overflow: 'hidden' }),
+            }}
           >
             {others.map((tile) => (
               <VideoTile
                 key={tile.key}
                 tile={tile}
-                role={layout === 'solo' ? 'hidden' : phone ? 'pip' : 'thumb'}
+                role={layout === 'solo' ? 'hidden' : 'thumb'}
+                thumbSize={thumbSize}
                 fill={false}
-                hint={phone ? '' : t('roomCall.pinHint')}
-                onClick={() => setPinned(tile.key)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPinned(tile.key);
+                }}
                 {...tileLabels}
               />
             ))}
@@ -623,36 +734,46 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
       </BoxAny>
     );
 
-  const handle = { position: 'absolute', zIndex: 2, touchAction: 'none' } as const;
-  // While typing on a phone the keyboard takes half the screen: drop the bars and keep the video.
-  const bare = phone && typing && chatOpen;
+  const handle = { position: 'absolute', zIndex: 4, touchAction: 'none' } as const;
+  const barSx = {
+    display: 'flex',
+    pointerEvents: 'none',
+    opacity: controlsShown ? 1 : 0,
+    visibility: controlsShown ? 'visible' : 'hidden',
+    transition: controlsShown ? 'opacity 0.2s' : 'opacity 0.2s, visibility 0s 0.2s',
+    '& > *': { pointerEvents: 'auto' },
+  };
+  // Pressing speaker again hides the small pictures; once more brings them back.
+  const nextSpeaker: RoomLayout = layout === 'speaker' ? 'solo' : 'speaker';
+  const selfMuted = !!call.localStream?.getAudioTracks().length && !call.audioEnabled;
   const flashMessage = flash ? call.messages.find((m) => m.id === flash) : undefined;
   const canSwitchCamera = call.cameraCount > 1 && !!call.localStream?.getVideoTracks().length;
 
   return (
     <>
       <Paper
-        ref={paperRef}
         data-testid="room-call-window"
         data-room-id={roomId}
         data-status={call.status}
         data-creator={call.isCreator ? 'true' : 'false'}
-        data-phone={phone ? 'true' : undefined}
+        data-expanded={expanded ? 'true' : 'false'}
+        data-controls={controlsShown ? 'shown' : 'hidden'}
         elevation={8}
         sx={{
           position: 'fixed',
           zIndex: (theme) => theme.zIndex.modal - 1,
           display: 'flex',
-          flexDirection: 'column',
+          flexDirection: chatBeside ? 'row' : 'column',
           overflow: 'hidden',
-          ...(phone
+          bgcolor: '#000',
+          backgroundImage: 'none',
+          touchAction: 'manipulation',
+          ...(expanded
             ? { left: 0, top: viewport.top, width: '100%', height: viewport.height, borderRadius: 0 }
-            : expanded
-              ? { inset: { xs: 0, sm: 24 } }
-              : { right: RIGHT, bottom: BOTTOM, width, height }),
+            : { right: RIGHT, top: viewport.top + Math.max(0, viewport.height - BOTTOM - height), width, height }),
         }}
       >
-        {!expanded && !phone && (
+        {!expanded && (
           <>
             <BoxAny data-testid="room-call-resize-left" onPointerDown={startResize(true, false)} sx={{ ...handle, left: 0, top: 0, bottom: 0, width: 6, cursor: 'ew-resize' }} />
             <BoxAny data-testid="room-call-resize-top" onPointerDown={startResize(false, true)} sx={{ ...handle, left: 0, right: 0, top: 0, height: 6, cursor: 'ns-resize' }} />
@@ -662,173 +783,232 @@ export const RoomCallHost: React.FC<{ initialExpanded?: boolean }> = ({ initialE
                 onPointerDown={startResize(true, true)}
                 sx={{
                   ...handle,
-                  zIndex: 3,
+                  zIndex: 5,
                   left: 0,
                   top: 0,
                   width: 16,
                   height: 16,
                   cursor: 'nwse-resize',
-                  background: (theme: any) =>
-                    `linear-gradient(135deg, ${theme.palette.text.disabled} 0 2px, transparent 2px 5px, ${theme.palette.text.disabled} 5px 7px, transparent 7px)`,
+                  background: 'linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px, rgba(255,255,255,0.6) 5px 7px, transparent 7px)',
                   clipPath: 'polygon(0 0, 100% 0, 0 100%)',
                 }}
               />
             </Tooltip>
           </>
         )}
-        {!bare && (
-        <BoxAny data-testid="room-call-header" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', minWidth: 0 }}>
-          <Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', flexShrink: 0 }} data-testid="room-call-title">
-            {t('roomCall.title').replace('{room}', roomId)}
-          </Typography>
-          <BoxAny sx={{ flex: 1 }} />
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={layout}
-            aria-label={t('roomCall.layout')}
-            onChange={(_, value: RoomLayout | null) => value && setLayout(value)}
-            sx={{ flexShrink: 0, '& .MuiToggleButton-root': { p: 0.5 } }}
-          >
-            {(
-              [
-                ['grid', <GridIcon key="grid" fontSize="small" />],
-                ['speaker', <SpeakerIcon key="speaker" fontSize="small" />],
-                ['solo', <SoloIcon key="solo" fontSize="small" />],
-              ] as const
-            ).map(([value, icon]) => (
-              <Tooltip key={value} title={`${t(`roomCall.layout.${value}`)} — ${t(`roomCall.layout.${value}Hint`)}`}>
-                <ToggleButton value={value} data-testid={`room-layout-${value}`} aria-label={t(`roomCall.layout.${value}`)}>
-                  {icon}
-                </ToggleButton>
-              </Tooltip>
-            ))}
-          </ToggleButtonGroup>
-          {!phone && (
-            <Tooltip title={expanded ? t('roomCall.collapse') : t('roomCall.expand')}>
-              <IconButton size="small" data-testid="room-call-expand" onClick={() => setExpanded((value) => !value)} sx={{ flexShrink: 0 }}>
-                {expanded ? <CollapseIcon fontSize="small" /> : <ExpandIcon fontSize="small" />}
-              </IconButton>
-            </Tooltip>
-          )}
-        </BoxAny>
-        )}
-
-        {call.status !== 'joined' && (
-          <Alert severity="info" sx={{ borderRadius: 0, py: 0 }}>
-            {call.status === 'joining' ? t('roomCall.connecting') : t('roomCall.reconnecting')}
-          </Alert>
-        )}
-        {call.mediaIssue && !bare && (
-          <Alert severity="warning" sx={{ borderRadius: 0, py: 0 }} data-testid="room-call-media-issue">
-            {call.mediaIssue === 'denied' ? t('roomCall.mediaDenied') : t('roomCall.mediaUnavailable')}
-          </Alert>
-        )}
-
-        <BoxAny sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: chatBeside && !phone ? 'row' : 'column' }}>
-          <BoxAny sx={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+        <BoxAny
+          ref={videoRef}
+          data-testid="room-call-video"
+          onPointerDownCapture={(e: React.PointerEvent) => {
+            pointerType.current = e.pointerType;
+            // A tap on the picture is handled as a click, so that it can also hide the controls.
+            if ((e.target as Element).closest('[data-bar]')) wake();
+          }}
+          onPointerMove={(e: React.PointerEvent) => {
+            if (e.pointerType !== 'mouse') return;
+            pointerType.current = 'mouse';
+            wake();
+          }}
+          sx={{ flex: 1, minWidth: 0, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}
+        >
+          <BoxAny data-testid="room-call-stage" onClick={onStageClick} sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', cursor: controlsShown ? 'default' : 'none' }}>
             {stage}
-            {call.status === 'joined' && call.participants.length === 0 && !bare && (
-              <Typography variant="body2" color="text.secondary" sx={{ px: 1.5, pb: 1 }} data-testid="room-call-waiting">
-                {t('roomCall.waiting').replace('{room}', roomId)}
-              </Typography>
-            )}
-            {/* On a phone the chat floats over the video instead of pushing it off screen. */}
-            {chatOpen && phone && <CallChat fill={false} overlay compact={typing} onTyping={setTyping} />}
-            {flashMessage && (
-              <BoxAny
-                data-testid="room-chat-flash"
-                onClick={() => setChatOpen(true)}
-                sx={{
-                  position: 'absolute',
-                  left: 8,
-                  right: 8,
-                  bottom: 40,
-                  zIndex: 2,
-                  px: 1.25,
-                  py: 0.75,
-                  borderRadius: 1.5,
-                  bgcolor: 'rgba(0,0,0,0.65)',
-                  color: '#fff',
-                  cursor: 'pointer',
-                }}
-              >
-                <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, opacity: 0.85 }}>
-                  {flashMessage.name}
-                </Typography>
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {flashMessage.text}
-                </Typography>
-              </BoxAny>
-            )}
           </BoxAny>
-          {chatOpen && !phone && <CallChat fill={chatBeside} />}
-        </BoxAny>
 
-        {!bare && (
-        <BoxAny data-testid="room-call-controls" sx={{ display: 'flex', justifyContent: 'center', gap: phone ? 1 : 1.5, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
-          <Tooltip title={call.audioEnabled ? t('roomCall.mute') : t('roomCall.unmute')}>
-            <span>
-              <IconButton
-                data-testid="room-call-toggle-audio"
-                onClick={() => roomCall.setAudioEnabled(!call.audioEnabled)}
-                disabled={!call.localStream?.getAudioTracks().length}
-                color={call.audioEnabled ? 'default' : 'error'}
-              >
-                {call.audioEnabled ? <MicIcon /> : <MicOffIcon />}
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title={call.videoEnabled ? t('roomCall.cameraOff') : t('roomCall.cameraOn')}>
-            <span>
-              <IconButton
-                data-testid="room-call-toggle-video"
-                onClick={() => roomCall.setVideoEnabled(!call.videoEnabled)}
-                disabled={!call.localStream?.getVideoTracks().length}
-                color={call.videoEnabled ? 'default' : 'error'}
-              >
-                {call.videoEnabled ? <VideocamIcon /> : <VideocamOffIcon />}
-              </IconButton>
-            </span>
-          </Tooltip>
-          {canSwitchCamera && (
-            <Tooltip title={t('roomCall.switchCamera')}>
-              <IconButton data-testid="room-call-switch-camera" aria-label={t('roomCall.switchCamera')} onClick={() => void roomCall.switchCamera()}>
-                <CameraSwitchIcon />
-              </IconButton>
-            </Tooltip>
-          )}
-          <Tooltip title={agentPresent ? t('roomCall.agentJoined') : t('roomCall.inviteAgent')}>
-            <span>
-              <IconButton
-                data-testid="room-call-invite-agent"
-                aria-label={t('roomCall.inviteAgent')}
-                onClick={() => void inviteAgent()}
-                disabled={inviting || agentPresent}
-                color={agentPresent ? 'primary' : 'default'}
-              >
-                <AgentIcon />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title={t('roomCall.chat')}>
-            <IconButton data-testid="room-chat-toggle" aria-pressed={chatOpen} color={chatOpen ? 'primary' : 'default'} onClick={() => setChatOpen((value) => !value)}>
-              <Badge badgeContent={unread} color="error" data-testid={unread ? 'room-chat-unread' : undefined}>
-                <ChatIcon />
-              </Badge>
-            </IconButton>
-          </Tooltip>
-          <Tooltip title={t('roomCall.leave')}>
-            <IconButton
-              data-testid="room-call-leave"
-              onClick={() => void roomCall.leave()}
-              sx={{ bgcolor: 'error.main', color: '#fff', '&:hover': { bgcolor: 'error.dark' } }}
+          {/* The controls float here, so showing or hiding it never moves or resizes the video. */}
+          <ThemeProvider theme={overlayTheme}>
+            <BoxAny
+              ref={overlayRef}
+              sx={{ position: 'absolute', inset: 0, zIndex: 2, display: 'flex', flexDirection: 'column', color: '#fff', pointerEvents: 'none' }}
             >
-              <CallEndIcon />
-            </IconButton>
-          </Tooltip>
+              <BoxAny
+                data-testid="room-call-header"
+                data-bar
+                sx={{ ...barSx, flex: 'none', height: BAR_SPACE, alignItems: 'center', gap: 1, px: 1.5, minWidth: 0, background: 'linear-gradient(rgba(0,0,0,0.5), transparent)' }}
+              >
+                <Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', textShadow: '0 0 3px #000' }} data-testid="room-call-title">
+                  {t('roomCall.title').replace('{room}', roomId)}
+                </Typography>
+                <BoxAny sx={{ flex: 1, pointerEvents: 'none !important' }} />
+                {tiles.length > 1 && (
+                  <>
+                    <Tooltip title={t('roomCall.layout.grid')}>
+                      <IconButton
+                        size="small"
+                        data-testid="room-call-grid"
+                        aria-label={t('roomCall.layout.grid')}
+                        aria-pressed={layout === 'grid'}
+                        onClick={() => setLayout('grid')}
+                        sx={{ ...smallButton, ...(layout === 'grid' && { color: 'primary.light' }) }}
+                      >
+                        <GridIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title={t(`roomCall.layout.${nextSpeaker}`)}>
+                      <IconButton
+                        size="small"
+                        data-testid="room-call-layout"
+                        aria-label={t(`roomCall.layout.${nextSpeaker}`)}
+                        onClick={() => setLayout(nextSpeaker)}
+                        sx={{ ...smallButton, ...(layout !== 'grid' && { color: 'primary.light' }) }}
+                      >
+                        <SpeakerIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </>
+                )}
+                {expanded && document.fullscreenEnabled && (
+                  <Tooltip title={fullscreen ? t('roomCall.exitFullscreen') : t('roomCall.fullscreen')}>
+                    <IconButton
+                      size="small"
+                      data-testid="room-call-fullscreen"
+                      aria-label={fullscreen ? t('roomCall.exitFullscreen') : t('roomCall.fullscreen')}
+                      onClick={() => (fullscreen ? void document.exitFullscreen().catch(() => undefined) : enterFullscreen())}
+                      sx={smallButton}
+                    >
+                      {fullscreen ? <FullscreenExitIcon fontSize="small" /> : <FullscreenIcon fontSize="small" />}
+                    </IconButton>
+                  </Tooltip>
+                )}
+                <Tooltip title={expanded ? t('roomCall.collapse') : t('roomCall.expand')}>
+                  <IconButton
+                    size="small"
+                    data-testid="room-call-expand"
+                    aria-label={expanded ? t('roomCall.collapse') : t('roomCall.expand')}
+                    onClick={() => setExpanded((value) => !value)}
+                    sx={smallButton}
+                  >
+                    {expanded ? <CollapseIcon fontSize="small" /> : <ExpandIcon fontSize="small" />}
+                  </IconButton>
+                </Tooltip>
+              </BoxAny>
+
+              {/* Problems stay visible while the bars are hidden. */}
+              <BoxAny sx={{ flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5, pl: 1.5, pr: `${thumbSize + 24}px`, mt: 3.5 }}>
+                {call.status !== 'joined' && (
+                  <Typography variant="body2" role="status" sx={pill}>
+                    {call.status === 'joining' ? t('roomCall.connecting') : t('roomCall.reconnecting')}
+                  </Typography>
+                )}
+                {call.mediaIssue && (
+                  <Typography variant="body2" role="alert" sx={{ ...pill, color: 'warning.light' }} data-testid="room-call-media-issue">
+                    {call.mediaIssue === 'denied' ? t('roomCall.mediaDenied') : t('roomCall.mediaUnavailable')}
+                  </Typography>
+                )}
+              </BoxAny>
+              <BoxAny sx={{ flex: 1, minHeight: 0 }} />
+
+              {flashMessage && (
+                <BoxAny
+                  data-testid="room-chat-flash"
+                  onClick={() => setChatOpen(true)}
+                  sx={{
+                    mx: 1,
+                    mb: 0.5,
+                    maxWidth: 420,
+                    pointerEvents: 'auto',
+                    px: 1.25,
+                    py: 0.75,
+                    borderRadius: 1.5,
+                    bgcolor: 'rgba(0,0,0,0.65)',
+                    color: '#fff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, opacity: 0.85 }}>
+                    {flashMessage.name}
+                  </Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    {flashMessage.text}
+                  </Typography>
+                </BoxAny>
+              )}
+
+              <BoxAny sx={{ flex: 'none', position: 'relative' }}>
+                {selfMuted && !controlsShown && (
+                  <BoxAny
+                    data-testid="room-call-self-muted"
+                    role="img"
+                    aria-label={t('roomCall.selfMuted')}
+                    sx={{ ...glass, color: 'error.light', display: 'flex', width: 'fit-content', p: 0.75, borderRadius: '50%', position: 'absolute', left: 12, bottom: 12 }}
+                  >
+                    <MicOffIcon fontSize="small" />
+                  </BoxAny>
+                )}
+                <BoxAny
+                  data-testid="room-call-controls"
+                  data-bar
+                  sx={{ ...barSx, flexWrap: 'wrap', justifyContent: 'center', gap: 1, px: 1, pt: 0.5, pb: 1.5, background: 'linear-gradient(transparent, rgba(0,0,0,0.5))' }}
+                >
+                  <Tooltip title={call.audioEnabled ? t('roomCall.mute') : t('roomCall.unmute')}>
+                    <span>
+                      <IconButton
+                        sx={call.audioEnabled ? roundButton : offButton}
+                        data-testid="room-call-toggle-audio"
+                        onClick={() => roomCall.setAudioEnabled(!call.audioEnabled)}
+                        disabled={!call.localStream?.getAudioTracks().length}
+                        aria-label={call.audioEnabled ? t('roomCall.mute') : t('roomCall.unmute')}
+                      >
+                        {call.audioEnabled ? <MicIcon /> : <MicOffIcon />}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  <Tooltip title={call.videoEnabled ? t('roomCall.cameraOff') : t('roomCall.cameraOn')}>
+                    <span>
+                      <IconButton
+                        sx={call.videoEnabled ? roundButton : offButton}
+                        data-testid="room-call-toggle-video"
+                        onClick={() => roomCall.setVideoEnabled(!call.videoEnabled)}
+                        disabled={!call.localStream?.getVideoTracks().length}
+                        aria-label={call.videoEnabled ? t('roomCall.cameraOff') : t('roomCall.cameraOn')}
+                      >
+                        {call.videoEnabled ? <VideocamIcon /> : <VideocamOffIcon />}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  {canSwitchCamera && (
+                    <Tooltip title={t('roomCall.switchCamera')}>
+                      <IconButton sx={roundButton} data-testid="room-call-switch-camera" aria-label={t('roomCall.switchCamera')} onClick={() => void roomCall.switchCamera()}>
+                        <CameraSwitchIcon />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                  <Tooltip title={agentPresent ? t('roomCall.agentJoined') : t('roomCall.inviteAgent')}>
+                    <span>
+                      <IconButton
+                        sx={roundButton}
+                        data-testid="room-call-invite-agent"
+                        aria-label={t('roomCall.inviteAgent')}
+                        onClick={() => void inviteAgent()}
+                        disabled={inviting || agentPresent}
+                      >
+                        <AgentIcon />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  <Tooltip title={t('roomCall.chat')}>
+                    <IconButton sx={{ ...roundButton, ...(chatOpen && { color: 'primary.light' }) }} data-testid="room-chat-toggle" aria-label={t('roomCall.chat')} aria-pressed={chatOpen} onClick={() => setChatOpen((value) => !value)}>
+                      <Badge badgeContent={unread} color="error" data-testid={unread ? 'room-chat-unread' : undefined}>
+                        <ChatIcon />
+                      </Badge>
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={t('roomCall.leave')}>
+                    <IconButton
+                      data-testid="room-call-leave"
+                      onClick={() => void roomCall.leave()}
+                      aria-label={t('roomCall.leave')}
+                      sx={{ width: 44, height: 44, bgcolor: 'error.main', color: '#fff', '&:hover': { bgcolor: 'error.dark' } }}
+                    >
+                      <CallEndIcon />
+                    </IconButton>
+                  </Tooltip>
+                </BoxAny>
+              </BoxAny>
+            </BoxAny>
+          </ThemeProvider>
         </BoxAny>
-        )}
+        {chatOpen && <CallChat beside={chatBeside} />}
       </Paper>
       {toast}
     </>

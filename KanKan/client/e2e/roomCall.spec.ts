@@ -40,6 +40,14 @@ async function expectJoined(page: Page): Promise<string> {
   return (await callWindow.getAttribute('data-room-id')) ?? '';
 }
 
+/** Click a control; the controls fade out when idle, so move the mouse over the call first. */
+async function press(page: Page, testId: string) {
+  const { x, y, width, height } = (await page.getByTestId('room-call-video').boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.move(x + width / 2 + 5, y + height / 2);
+  await page.getByTestId(testId).click();
+}
+
 /** Remote tiles are connected, decoding real video frames and carrying a live audio track. */
 async function expectRemoteMedia(page: Page, count: number) {
   const tiles = page.getByTestId('room-call-tile');
@@ -75,7 +83,6 @@ test('two users join the same room with a token and exchange live media', async 
   expect(roomId).toMatch(/^[a-z0-9]{6}$/);
   await expect(a.getByTestId('room-call-active')).toHaveText(roomId);
   await expect(a.getByTestId('room-call-window')).toHaveAttribute('data-creator', 'true');
-  await expect(a.getByTestId('room-call-waiting')).toBeVisible();
   await expect(a.getByTestId('room-call-tile-self')).toHaveAttribute('data-video', 'on');
 
   // Upper case and separators (as when pasted) are cleaned up by the input boxes.
@@ -85,7 +92,6 @@ test('two users join the same room with a token and exchange live media', async 
 
   await expectRemoteMedia(a, 1);
   await expectRemoteMedia(b, 1);
-  await expect(a.getByTestId('room-call-waiting')).toHaveCount(0);
 
   // The creator label travels through signalling.
   const bSeesA = b.getByTestId('room-call-tile').first();
@@ -93,13 +99,13 @@ test('two users join the same room with a token and exchange live media', async 
   await expect(a.getByTestId('room-call-tile').first()).not.toContainText(/创建人|Creator/);
 
   // Mute and camera-off propagate to the other side.
-  await a.getByTestId('room-call-toggle-audio').click();
+  await press(a, 'room-call-toggle-audio');
   await expect(bSeesA).toHaveAttribute('data-audio', 'off');
   await expect(bSeesA.getByTestId('tile-muted')).toBeVisible();
-  await a.getByTestId('room-call-toggle-video').click();
+  await press(a, 'room-call-toggle-video');
   await expect(bSeesA).toHaveAttribute('data-video', 'off');
-  await a.getByTestId('room-call-toggle-audio').click();
-  await a.getByTestId('room-call-toggle-video').click();
+  await press(a, 'room-call-toggle-audio');
+  await press(a, 'room-call-toggle-video');
   await expect(bSeesA).toHaveAttribute('data-audio', 'on');
   await expect(bSeesA).toHaveAttribute('data-video', 'on');
 
@@ -113,11 +119,10 @@ test('two users join the same room with a token and exchange live media', async 
   await expectRemoteMedia(a, 1);
 
   // Leaving removes the tile on the other side.
-  await b.getByTestId('room-call-leave').click();
+  await press(b, 'room-call-leave');
   await expect(b.getByTestId('room-call-window')).toHaveCount(0);
   await expect(b.getByTestId('room-call-join')).toBeVisible();
   await expect(a.getByTestId('room-call-tile')).toHaveCount(0);
-  await expect(a.getByTestId('room-call-waiting')).toBeVisible();
 });
 
 test('a wrong token is rejected and the user stays out of the room', async ({ browser }) => {
@@ -171,7 +176,7 @@ test('call chat is peer to peer, ephemeral and separate from KanKan chat', async
   const roomId = await expectJoined(a);
 
   // Alone in the room: nothing is sent.
-  await a.getByTestId('room-chat-toggle').click();
+  await press(a, 'room-chat-toggle');
   await expect(a.getByTestId('room-chat')).toBeVisible();
   await a.getByTestId('room-chat-input').fill('anyone?');
   await a.getByTestId('room-chat-input').press('Enter');
@@ -191,7 +196,7 @@ test('call chat is peer to peer, ephemeral and separate from KanKan chat', async
 
   // B's chat panel is closed: an unread badge shows, opening it clears the badge.
   await expect(b.getByTestId('room-chat-unread')).toBeVisible();
-  await b.getByTestId('room-chat-toggle').click();
+  await press(b, 'room-chat-toggle');
   await expect(b.getByTestId('room-chat-unread')).toHaveCount(0);
   const received = b.getByTestId('room-chat-message');
   await expect(received).toHaveCount(1);
@@ -210,15 +215,15 @@ test('call chat is peer to peer, ephemeral and separate from KanKan chat', async
   await expect(a.locator('body')).not.toContainText(/hello from A[\s\S]*hello from A/);
 
   // The messages are gone after leaving and joining again.
-  await b.getByTestId('room-call-leave').click();
+  await press(b, 'room-call-leave');
   await expect(b.getByTestId('room-call-window')).toHaveCount(0);
   await joinRoom(b, roomId);
   await expectJoined(b);
-  await b.getByTestId('room-chat-toggle').click();
+  await press(b, 'room-chat-toggle');
   await expect(b.getByTestId('room-chat-message')).toHaveCount(0);
 });
 
-test('layouts: equal grid, one large with thumbnails, single with the others hidden', async ({ browser }) => {
+test('layouts: gallery, speaker, and one person alone', async ({ browser }) => {
   const a = await signIn(browser, USER_A);
   const b = await signIn(browser, USER_B);
   const c = await signIn(browser, USER_A);
@@ -233,42 +238,31 @@ test('layouts: equal grid, one large with thumbnails, single with the others hid
 
   const stage = a.getByTestId('room-call-tiles');
   const remote = a.getByTestId('room-call-tile');
-  const self = a.getByTestId('room-call-tile-self');
-  await expect(stage).toHaveAttribute('data-layout', 'grid');
+  await expect(stage).toHaveAttribute('data-layout', 'speaker');
+  await press(a, 'room-call-grid');
   await expect(a.locator('[data-role="grid"]')).toHaveCount(3);
 
-  // Clicking a tile in the grid makes it the large one.
+  // Double-clicking a tile in the grid makes it the large one.
   const secondId = await remote.nth(1).getAttribute('data-peer-id');
-  await remote.nth(1).click();
+  await remote.nth(1).dblclick();
   await expect(stage).toHaveAttribute('data-layout', 'speaker');
   await expect(a.locator('[data-role="main"]')).toHaveAttribute('data-peer-id', secondId!);
+
+  // Clicking a small picture swaps it in.
   await expect(a.locator('[data-role="thumb"]')).toHaveCount(2);
-  const [mainBox, thumbBox] = await Promise.all([
-    a.locator('[data-role="main"]').boundingBox(),
-    a.locator('[data-role="thumb"]').first().boundingBox(),
-  ]);
-  expect(mainBox!.width).toBeGreaterThan(thumbBox!.width * 1.5);
+  await a.getByTestId('room-call-tile-self').click();
+  await expect(a.getByTestId('room-call-tile-self')).toHaveAttribute('data-role', 'main');
 
-  // Clicking a thumbnail swaps it in.
-  await self.click();
-  await expect(self).toHaveAttribute('data-role', 'main');
-
-  // Single: one visible, the others hidden but still playing (so still heard).
-  await a.getByTestId('room-layout-solo').click();
+  // Speaker again: one person alone; the others are hidden but still playing (so still heard).
+  await press(a, 'room-call-layout');
   await expect(stage).toHaveAttribute('data-layout', 'solo');
-  await expect(a.locator('[data-role="main"]')).toHaveCount(1);
   await expect(a.locator('[data-role="hidden"]')).toHaveCount(2);
   await expectRemoteMedia(a, 2);
   await expect
     .poll(() => remote.evaluateAll((els) => els.every((el) => !(el.querySelector('video') as HTMLVideoElement).paused)))
     .toBe(true);
-
-  // Clicking the large one cycles to the next person.
-  await a.locator('[data-role="main"]').click();
-  await expect(self).toHaveAttribute('data-role', 'hidden');
-
-  await a.getByTestId('room-layout-grid').click();
-  await expect(a.locator('[data-role="grid"]')).toHaveCount(3);
+  await press(a, 'room-call-layout');
+  await expect(stage).toHaveAttribute('data-layout', 'speaker');
 });
 
 /** Scroll bars anywhere in the call window (or the page) and tiles that are not whole 4:3 boxes inside the stage. */
@@ -297,7 +291,7 @@ test('the call window resizes, and no layout scrolls sideways or crops faces', a
   const a = await signIn(browser, USER_A);
   const b = await signIn(browser, USER_B);
   const c = await signIn(browser, USER_A);
-  await a.evaluate(() => localStorage.removeItem('roomCallWindowSize'));
+  await a.evaluate(() => localStorage.removeItem('roomCallVideoSize'));
 
   await joinRoom(a, '');
   const roomId = await expectJoined(a);
@@ -309,30 +303,32 @@ test('the call window resizes, and no layout scrolls sideways or crops faces', a
 
   const callWindow = a.getByTestId('room-call-window');
   const box = async () => (await callWindow.boundingBox())!;
+  await press(a, 'room-call-expand');
 
   // Every layout, with and without chat, in a normal, a narrow-and-tall and a small viewport.
   for (const [width, height] of [[1400, 900], [480, 1000], [400, 560]]) {
     await a.setViewportSize({ width, height });
     for (const expanded of [false, true]) {
-      if (expanded) await a.getByTestId('room-call-expand').click();
-      for (const layout of ['grid', 'speaker', 'solo'] as const) {
-        await a.getByTestId(`room-layout-${layout}`).click();
+      if (expanded) await press(a, 'room-call-expand');
+      for (const layout of ['grid', 'speaker', 'solo']) {
+        await press(a, layout === 'grid' ? 'room-call-grid' : 'room-call-layout');
+        await expect(a.getByTestId('room-call-tiles')).toHaveAttribute('data-layout', layout);
         for (const chat of [false, true]) {
-          if (chat) await a.getByTestId('room-chat-toggle').click();
+          if (chat) await press(a, 'room-chat-toggle');
           await expect.poll(() => layoutProblems(a), { message: `${width}x${height} ${expanded ? 'expanded' : 'window'} ${layout} chat=${chat}` }).toEqual([]);
-          if (chat) await a.getByTestId('room-chat-toggle').click();
+          if (chat) await press(a, 'room-chat-toggle');
         }
       }
-      if (expanded) await a.getByTestId('room-call-expand').click();
+      if (expanded) await press(a, 'room-call-expand');
     }
   }
 
   // Narrow and tall: equal tiles stack in one column instead of being cut into strips.
   await a.setViewportSize({ width: 480, height: 1000 });
-  await a.getByTestId('room-layout-grid').click();
-  await a.getByTestId('room-call-expand').click();
+  await press(a, 'room-call-grid');
+  await press(a, 'room-call-expand');
   await expect(a.getByTestId('room-call-tiles')).toHaveAttribute('data-cols', '1');
-  await a.getByTestId('room-call-expand').click();
+  await press(a, 'room-call-expand');
 
   // Drag the top-left corner: the window grows up and left, stays inside the viewport, and keeps its minimum.
   await a.setViewportSize({ width: 1400, height: 900 });
@@ -355,7 +351,7 @@ test('the call window resizes, and no layout scrolls sideways or crops faces', a
   await drag(2000, 2000);
   const smallest = await box();
   expect(smallest.width).toBe(320);
-  expect(smallest.height).toBe(300);
+  expect(smallest.height).toBe(240);
   await expect.poll(() => layoutProblems(a)).toEqual([]);
 
   await drag(-5000, -5000);
@@ -367,14 +363,16 @@ test('the call window resizes, and no layout scrolls sideways or crops faces', a
   await drag(1400, 0);
   await drag(-150, 0);
   const kept = await box();
-  await a.getByTestId('room-call-leave').click();
+  await press(a, 'room-call-leave');
   await joinRoom(a, roomId);
   await expectJoined(a);
+  await press(a, 'room-call-expand');
   const again = await box();
   expect(Math.round(again.width)).toBe(Math.round(kept.width));
   expect(Math.round(again.height)).toBe(Math.round(kept.height));
 
   // The left and top edges resize one way each.
+  await a.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
   const edge = (await a.getByTestId('room-call-resize-left').boundingBox())!;
   await a.mouse.move(edge.x + 3, edge.y + edge.height / 2);
   await a.mouse.down();
@@ -433,8 +431,53 @@ test('guests start and join a call on /square without an account or the KanKan a
   expect(g2.appRequests).toEqual([]);
 
   // Leaving brings back the form.
-  await g2.page.getByTestId('room-call-leave').click();
+  await press(g2.page, 'room-call-leave');
   await expect(g2.page.getByTestId('room-call-window')).toHaveCount(0);
   await expect(g2.page.getByTestId('square-join')).toBeEnabled();
   await expect(g1.page.getByTestId('room-call-tile')).toHaveCount(1);
+});
+
+test('the video fills the screen and a tap shows or hides the controls without moving it', async ({ browser }) => {
+  const open = async (options: Parameters<Browser['newContext']>[0], url: string) => {
+    const context = await browser.newContext(options);
+    contexts.push(context);
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.getByTestId('square-join').click();
+    await expectJoined(page);
+    return page;
+  };
+  const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, '/square');
+  const callWindow = phone.getByTestId('room-call-window');
+  const main = phone.locator('[data-role="main"]');
+
+  // Alone: the controls fade out too.
+  await expect(callWindow).toHaveAttribute('data-controls', 'hidden');
+  await phone.touchscreen.tap(150, 420);
+
+  await open({}, phone.url());
+  await expectRemoteMedia(phone, 1);
+  await phone.getByTestId('room-call-toggle-audio').tap();
+  const shown = await main.boundingBox();
+  expect(shown).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+
+  await expect(callWindow).toHaveAttribute('data-controls', 'hidden');
+  await expect(phone.getByTestId('room-call-leave')).toBeHidden();
+  await expect(phone.getByTestId('room-call-self-muted')).toBeVisible();
+  expect(await main.boundingBox()).toEqual(shown);
+
+  await phone.touchscreen.tap(150, 420);
+  await expect(phone.getByTestId('room-call-leave')).toBeVisible();
+  await phone.touchscreen.tap(150, 420);
+  await expect(phone.getByTestId('room-call-leave')).toBeHidden();
+
+  // The whole camera picture is shown.
+  expect(await main.locator('video').evaluate((video) => getComputedStyle(video).objectFit)).toBe('contain');
+
+  // The chat is its own panel below the video, and the controls still float and fade out.
+  await phone.touchscreen.tap(150, 420);
+  await phone.getByTestId('room-chat-toggle').tap();
+  const video = (await phone.getByTestId('room-call-video').boundingBox())!;
+  expect((await phone.getByTestId('room-chat').boundingBox())!.y).toBeGreaterThanOrEqual(video.y + video.height);
+  await expect(callWindow).toHaveAttribute('data-controls', 'hidden');
 });

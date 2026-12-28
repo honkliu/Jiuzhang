@@ -20,7 +20,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <ThemeProvider theme={theme}>
         <CssBaseline />
         <SquarePage />
-        <RoomCallHost initialExpanded />
+        <RoomCallHost />
       </ThemeProvider>
     </LanguageProvider>
   </React.StrictMode>
