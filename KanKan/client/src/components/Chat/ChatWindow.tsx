@@ -1324,6 +1324,21 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
   );
 });
 
+type RoomView = '2d' | '3d' | '4d';
+type ChatMode = 'chat' | 'agent';
+
+const ROOM_VIEWS: RoomView[] = ['4d', '3d', '2d'];
+
+const readChatView = (chatId: string | null) => ({
+  chatId,
+  roomView: chatId
+    ? ROOM_VIEWS.find((view) => window.localStorage.getItem(`kankan.chat.${view}:${chatId}`) === '1') ?? null
+    : null,
+  chatMode: (chatId && window.localStorage.getItem(`kankan.chat.mode:${chatId}`) === 'agent'
+    ? 'agent'
+    : 'chat') as ChatMode,
+});
+
 export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar, sx }) => {
   const dispatch = useDispatch<AppDispatch>();
   const { activeChat, messages, typingUsers, loading, drafts, pendingMessage } = useSelector(
@@ -1337,11 +1352,17 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
   const [uploading, setUploading] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [isRoom3D, setIsRoom3D] = useState(false);
-  const [isRoom2D, setIsRoom2D] = useState(false);
-  const [isRoom4D, setIsRoom4D] = useState(false);
+  const activeChatId = activeChat?.id ?? null;
+  const [chatView, setChatView] = useState(() => readChatView(activeChatId));
+  // Set during render, not in an effect, so a chat is never drawn in the previous chat's view.
+  if (chatView.chatId !== activeChatId) {
+    setChatView(readChatView(activeChatId));
+  }
+  const { roomView, chatMode } = chatView;
+  const isRoom3D = roomView === '3d';
+  const isRoom2D = roomView === '2d';
+  const isRoom4D = roomView === '4d';
   const [isComposing, setIsComposing] = useState(false);
-  const [chatMode, setChatMode] = useState<'chat' | 'agent'>('chat');
   const [hasOlderMessagesByChatId, setHasOlderMessagesByChatId] = useState<Record<string, boolean>>({});
   const [otherAvatarImageId, setOtherAvatarImageId] = useState<string | null>(null);
   const [otherLiveAvatarUrl, setOtherLiveAvatarUrl] = useState<string | null>(null);
@@ -1504,39 +1525,23 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
     return map;
   }, [imageGroups]);
 
-  const room3DStorageKey = activeChat ? `kankan.chat.3d:${activeChat.id}` : null;
-  const room2DStorageKey = activeChat ? `kankan.chat.2d:${activeChat.id}` : null;
-  const room4DStorageKey = activeChat ? `kankan.chat.4d:${activeChat.id}` : null;
-  const chatModeStorageKey = activeChat ? `kankan.chat.mode:${activeChat.id}` : null;
+  const toggleRoomView = (view: RoomView) => {
+    if (!activeChatId) return;
+    const next = roomView === view ? null : view;
+    ROOM_VIEWS.forEach((item) => {
+      window.localStorage.setItem(`kankan.chat.${item}:${activeChatId}`, item === next ? '1' : '0');
+    });
+    setChatView((prev) => (prev.chatId === activeChatId ? { ...prev, roomView: next } : prev));
+  };
 
-  useEffect(() => {
-    if (!room3DStorageKey) return;
-    const saved = window.localStorage.getItem(room3DStorageKey);
-    setIsRoom3D(saved === '1');
-  }, [room3DStorageKey]);
-
-  useEffect(() => {
-    if (!room2DStorageKey) return;
-    const saved = window.localStorage.getItem(room2DStorageKey);
-    setIsRoom2D(saved === '1');
-  }, [room2DStorageKey]);
-
-  useEffect(() => {
-    if (!room4DStorageKey) return;
-    const saved = window.localStorage.getItem(room4DStorageKey);
-    setIsRoom4D(saved === '1');
-  }, [room4DStorageKey]);
-
-  useEffect(() => {
-    if (!chatModeStorageKey) return;
-    const saved = window.localStorage.getItem(chatModeStorageKey);
-    setChatMode(saved === 'agent' ? 'agent' : 'chat');
-  }, [chatModeStorageKey]);
+  const setChatMode = (chatId: string, mode: ChatMode) => {
+    setChatView((prev) => (prev.chatId === chatId ? { ...prev, chatMode: mode } : prev));
+  };
 
   useEffect(() => {
     return signalRService.onModeChanged((id, mode) => {
       if (id === activeChat?.id) {
-        setChatMode(mode === 'agent' ? 'agent' : 'chat');
+        setChatMode(id, mode === 'agent' ? 'agent' : 'chat');
       }
     });
   }, [activeChat?.id]);
@@ -1909,8 +1914,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
           return;
         }
         const newMode = subCmd as 'chat' | 'agent';
-        setChatMode(newMode);
         if (activeChat?.id) {
+          setChatMode(activeChat.id, newMode);
           window.localStorage.setItem(`kankan.chat.mode:${activeChat.id}`, newMode);
           signalRService.setMode(activeChat.id, newMode).catch(() => {});
         }
@@ -2908,24 +2913,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
                 <IconButton
                   size="small"
                   sx={{ p: 0, width: 32, height: 32 }}
-                  onClick={() => {
-                    if (!room2DStorageKey) return;
-                    setIsRoom2D((prev) => {
-                      const next = !prev;
-                      window.localStorage.setItem(room2DStorageKey, next ? '1' : '0');
-                      if (next) {
-                        setIsRoom3D(false);
-                        if (room3DStorageKey) {
-                          window.localStorage.setItem(room3DStorageKey, '0');
-                        }
-                        setIsRoom4D(false);
-                        if (room4DStorageKey) {
-                          window.localStorage.setItem(room4DStorageKey, '0');
-                        }
-                      }
-                      return next;
-                    });
-                  }}
+                  onClick={() => toggleRoomView('2d')}
                   color={isRoom2D ? 'primary' : 'default'}
                   aria-label="toggle-2d"
                 >
@@ -2939,24 +2927,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
                 <IconButton
                   size="small"
                   sx={{ p: 0, width: 32, height: 32 }}
-                  onClick={() => {
-                    if (!room4DStorageKey) return;
-                    setIsRoom4D((prev) => {
-                      const next = !prev;
-                      window.localStorage.setItem(room4DStorageKey, next ? '1' : '0');
-                      if (next) {
-                        setIsRoom2D(false);
-                        if (room2DStorageKey) {
-                          window.localStorage.setItem(room2DStorageKey, '0');
-                        }
-                        setIsRoom3D(false);
-                        if (room3DStorageKey) {
-                          window.localStorage.setItem(room3DStorageKey, '0');
-                        }
-                      }
-                      return next;
-                    });
-                  }}
+                  onClick={() => toggleRoomView('4d')}
                   color={isRoom4D ? 'primary' : 'default'}
                   aria-label="toggle-4d"
                 >
@@ -2969,24 +2940,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
               <IconButton
                 size="small"
                 sx={{ p: 0, width: 32, height: 32 }}
-                onClick={() => {
-                  if (!room3DStorageKey) return;
-                  setIsRoom3D((prev) => {
-                    const next = !prev;
-                    window.localStorage.setItem(room3DStorageKey, next ? '1' : '0');
-                    if (next) {
-                      setIsRoom2D(false);
-                      if (room2DStorageKey) {
-                        window.localStorage.setItem(room2DStorageKey, '0');
-                      }
-                      setIsRoom4D(false);
-                      if (room4DStorageKey) {
-                        window.localStorage.setItem(room4DStorageKey, '0');
-                      }
-                    }
-                    return next;
-                  });
-                }}
+                onClick={() => toggleRoomView('3d')}
                 color={isRoom3D ? 'primary' : 'default'}
                 aria-label={t('chat.toggle3d')}
               >
