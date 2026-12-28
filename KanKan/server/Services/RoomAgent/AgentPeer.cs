@@ -30,10 +30,11 @@ internal sealed class AgentPeer : IDisposable
     private bool _hasRemoteDescription;
     private bool _disposed;
 
-    public AgentPeer(string id, string name, IPAddress? bindAddress, Func<object, Task> relay, IRoomAgentPeerEvents events, ILogger logger)
+    public AgentPeer(string id, string name, bool isScreen, IPAddress? bindAddress, Func<object, Task> relay, IRoomAgentPeerEvents events, ILogger logger)
     {
         Id = id;
         Name = name;
+        IsScreen = isScreen;
         _relay = relay;
         _events = events;
         _logger = logger;
@@ -60,6 +61,9 @@ internal sealed class AgentPeer : IDisposable
     public string Id { get; }
 
     public string Name { get; }
+
+    /// <summary>A shared screen: it is heard like a person but has no chat.</summary>
+    public bool IsScreen { get; }
 
     public bool ChatOpen => _chat?.readyState == RTCDataChannelState.open;
 

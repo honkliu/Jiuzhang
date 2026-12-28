@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Badge,
   Box,
+  Button,
   IconButton,
   Paper,
   Snackbar,
@@ -24,207 +25,28 @@ import {
   Mic as MicIcon,
   MicOff as MicOffIcon,
   OpenInFull as ExpandIcon,
+  Pause as PauseIcon,
+  PictureInPictureAlt as PipIcon,
+  PlayArrow as ResumeIcon,
+  ScreenShare as ShareScreenIcon,
   Send as SendIcon,
+  StopScreenShare as StopSharingIcon,
   AutoAwesome as AgentIcon,
   ViewSidebar as SpeakerIcon,
   Videocam as VideocamIcon,
+  Visibility as ShowPreviewIcon,
+  VisibilityOff as HidePreviewIcon,
   VideocamOff as VideocamOffIcon,
 } from '@mui/icons-material';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { roomCall, useRoomCall } from '@/services/roomCall.service';
-import { MAX_CHAT_TEXT, SELF_TILE, fitGrid, mainTile, type RoomLayout, type RoomRoute } from '@/lib/roomCall';
+import { MAX_CHAT_TEXT, RoomCall, SELF_TILE, capturesWholeMonitor, fitGrid, mainTile, type RoomLayout, type RoomParticipant, type RoomRoute } from '@/lib/roomCall';
+import { CallPip } from './CallPip';
+import { VideoTile, type TileModel } from './VideoTile';
+import { BAR_SPACE, glass, offButton, pill, roundButton, smallButton } from './callStyles';
+import { useCallPip } from './useCallPip';
 
 const BoxAny = Box as any;
-
-/** Room kept free under the top bar and above the bottom bar for what stays when the bars fade out. */
-const BAR_SPACE = 56;
-
-type TileRole = 'grid' | 'main' | 'thumb' | 'hidden';
-
-interface TileModel {
-  key: string;
-  testId: string;
-  peerId?: string;
-  name: string;
-  stream: MediaStream | null;
-  self: boolean;
-  agent?: boolean;
-  route?: RoomRoute | null;
-  audioEnabled: boolean;
-  videoEnabled: boolean;
-  connectionState?: string;
-}
-
-interface TileProps {
-  tile: TileModel;
-  role: TileRole;
-  fill: boolean;
-  /** Longest side of a thumbnail, in pixels. */
-  thumbSize?: number;
-  /** The large picture shows its name only together with the controls. */
-  showLabel?: boolean;
-  onClick?: (e: React.MouseEvent) => void;
-  onDoubleClick?: () => void;
-  connectingLabel: string;
-  routeLabel: (route: RoomRoute) => { label: string; hint: string };
-}
-
-const VideoTile: React.FC<TileProps> = ({
-  tile,
-  role,
-  fill,
-  thumbSize = 120,
-  showLabel = true,
-  onClick,
-  onDoubleClick,
-  connectingLabel,
-  routeLabel,
-}) => {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [aspect, setAspect] = useState(4 / 3);
-  const { stream } = tile;
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.srcObject !== stream) video.srcObject = stream;
-    if (!stream) return;
-    // A page opened from a link may not play sound until the first click, so try again then.
-    const play = () => void video.play().catch(() => document.addEventListener('click', play, { once: true }));
-    play();
-    return () => document.removeEventListener('click', play);
-  }, [stream]);
-
-  // A thumbnail takes the camera's own shape (which changes when a phone is turned), so nothing is cut off.
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const update = () => {
-      if (video.videoWidth && video.videoHeight) setAspect(video.videoWidth / video.videoHeight);
-    };
-    update();
-    video.addEventListener('loadedmetadata', update);
-    video.addEventListener('resize', update);
-    return () => {
-      video.removeEventListener('loadedmetadata', update);
-      video.removeEventListener('resize', update);
-    };
-  }, []);
-
-  const connecting = tile.connectionState !== undefined && tile.connectionState !== 'connected';
-  const size =
-    role === 'thumb'
-      ? {
-          flex: 'none',
-          width: Math.round(thumbSize * Math.min(1, aspect)),
-          height: Math.round(thumbSize * Math.min(1, 1 / aspect)),
-          boxShadow: '0 0 0 1px rgba(255,255,255,0.35), 0 2px 8px rgba(0,0,0,0.5)',
-        }
-      : role === 'hidden'
-        ? { flex: 'none', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }
-        : fill
-          ? { width: '100%', height: '100%', minHeight: 0 }
-          : { aspectRatio: '4 / 3' };
-  const large = role === 'main';
-  const labelShown = !large || showLabel || connecting || (!tile.audioEnabled && !tile.agent);
-
-  return (
-    <BoxAny
-      data-testid={tile.testId}
-      data-peer-id={tile.peerId}
-      data-name={tile.name}
-      data-agent={tile.agent ? 'true' : undefined}
-      data-role={role}
-      data-connection-state={tile.connectionState}
-      data-audio={tile.audioEnabled ? 'on' : 'off'}
-      data-video={tile.videoEnabled ? 'on' : 'off'}
-      onClick={onClick}
-      onDoubleClick={onDoubleClick}
-      sx={{ position: 'relative', bgcolor: large ? '#000' : '#111', ...(tile.agent && { background: 'linear-gradient(160deg, #1f1b3d 0%, #0d1424 100%)' }), borderRadius: large ? 0 : 1, overflow: 'hidden', minWidth: 0, ...(role === 'thumb' && { cursor: 'pointer' }), ...size }}
-    >
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted={tile.self}
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          background: '#000',
-          visibility: tile.videoEnabled ? 'visible' : 'hidden',
-        }}
-      />
-      {!tile.videoEnabled && (
-        <BoxAny sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {tile.agent ? (
-            <BoxAny
-              data-testid="room-call-agent-avatar"
-              sx={{
-                width: role === 'main' || role === 'grid' ? 96 : 44,
-                height: role === 'main' || role === 'grid' ? 96 : 44,
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: 'linear-gradient(135deg, #7c4dff 0%, #448aff 55%, #18ffff 100%)',
-                boxShadow: '0 0 24px rgba(124, 77, 255, 0.45)',
-              }}
-            >
-              <AgentIcon sx={{ fontSize: role === 'main' || role === 'grid' ? 52 : 24, color: '#fff' }} />
-            </BoxAny>
-          ) : (
-            <Typography variant={role === 'thumb' ? 'h6' : 'h4'} sx={{ color: 'grey.500' }}>
-              {tile.name.slice(0, 1).toUpperCase()}
-            </Typography>
-          )}
-        </BoxAny>
-      )}
-      <BoxAny
-        sx={{
-          position: 'absolute',
-          ...(large ? { left: 12, top: BAR_SPACE, maxWidth: '55%' } : { left: 4, bottom: 4, right: 4 }),
-          opacity: labelShown ? 1 : 0,
-          transition: 'opacity 0.2s',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 0.5,
-          color: '#fff',
-          textShadow: '0 0 3px #000',
-        }}
-      >
-        {!tile.audioEnabled && !tile.agent && <MicOffIcon sx={{ fontSize: 16 }} data-testid="tile-muted" />}
-        <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
-          {tile.name}
-        </Typography>
-        {connecting && (
-          <Typography variant="caption" sx={{ color: 'warning.light' }}>
-            {connectingLabel}
-          </Typography>
-        )}
-        {!connecting && tile.route && (
-          <Tooltip title={routeLabel(tile.route).hint}>
-            <BoxAny
-              component="span"
-              data-testid="room-call-route"
-              sx={{
-                flex: 'none',
-                px: 0.75,
-                borderRadius: 2,
-                fontSize: 11,
-                lineHeight: '16px',
-                textShadow: 'none',
-                bgcolor: tile.route === 'relay' ? 'rgba(210, 140, 30, 0.9)' : 'rgba(46, 160, 67, 0.85)',
-              }}
-            >
-              {routeLabel(tile.route).label}
-            </BoxAny>
-          </Tooltip>
-        )}
-      </BoxAny>
-    </BoxAny>
-  );
-};
 
 /** Text for this call only: sent peer to peer, never stored, gone when the call ends. */
 const CallChat: React.FC<{ beside: boolean }> = ({ beside }) => {
@@ -353,6 +175,8 @@ const CallChat: React.FC<{ beside: boolean }> = ({ beside }) => {
   );
 };
 
+/** Tile key of what this device is sharing. */
+const OWN_SCREEN_TILE = 'own-screen';
 const GRID_GAP = 8;
 const MIN_WIDTH = 320;
 const MIN_HEIGHT = 240;
@@ -429,19 +253,6 @@ const FLASH_MS = 4000;
 /** The controls fade out this long after the last tap or mouse move. */
 const CONTROLS_MS = 4000;
 
-/** See-through controls that stay readable over any picture. */
-const glass = { bgcolor: 'rgba(90,90,90,0.5)', backdropFilter: 'blur(8px)', color: '#fff' } as const;
-const roundButton = {
-  ...glass,
-  width: 44,
-  height: 44,
-  '&:hover': { bgcolor: 'rgba(120,120,120,0.6)' },
-  '&.Mui-disabled': { bgcolor: 'rgba(90,90,90,0.3)' },
-} as const;
-const smallButton = { ...roundButton, width: 32, height: 32, flexShrink: 0 } as const;
-const offButton = { ...roundButton, color: 'error.light' } as const;
-const pill = { ...glass, px: 1.5, py: 0.5, borderRadius: 4, maxWidth: '100%' } as const;
-
 /** App-level call window; mounted once so a call survives navigation. */
 export const RoomCallHost: React.FC = () => {
   const { t } = useLanguage();
@@ -474,6 +285,28 @@ export const RoomCallHost: React.FC = () => {
       setFlash(null);
     }
   }, [call.status]);
+
+  // A newly shared screen is shown large right away; anyone can still pick another tile.
+  const screenIds = call.participants.filter((p) => p.screenOf).map((p) => p.id);
+  const knownScreens = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const added = screenIds.find((id) => !knownScreens.current.includes(id));
+    knownScreens.current = screenIds;
+    if (!added) return;
+    setPinned(added);
+    setLayout((value) => (value === 'grid' ? 'speaker' : value));
+  }, [screenIds.join()]);
+
+  // Your own shared screen is a small picture too. A whole monitor starts without it: the picture
+  // would be on that monitor and repeat itself endlessly.
+  const sharedStream = call.sharedScreen?.stream ?? null;
+  const [preview, setPreview] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const { pip, supported: pipSupported, toggle: togglePip } = useCallPip(sharedStream, picking);
+  useLayoutEffect(() => {
+    setPreview(!!sharedStream && !capturesWholeMonitor(sharedStream));
+    if (!sharedStream) setPinned((value) => (value === OWN_SCREEN_TILE ? null : value));
+  }, [sharedStream]);
 
   const lastMessage = call.messages.length ? call.messages[call.messages.length - 1] : null;
   const lastMessageId = lastMessage?.id ?? 0;
@@ -613,7 +446,15 @@ export const RoomCallHost: React.FC = () => {
   const unread = chatOpen ? 0 : call.messages.filter((m) => !m.self && m.id > seen).length;
   const tileLabels = {
     connectingLabel: t('roomCall.connecting'),
+    pausedLabel: t('roomCall.paused'),
     routeLabel: (route: RoomRoute) => ({ label: t(`roomCall.${route}`), hint: t(`roomCall.${route}Hint`) }),
+  };
+  const screenNameOf = (name: string) => t('roomCall.screenName').replace('{name}', () => name);
+  const screenName = screenNameOf(call.selfName);
+  // A screen arrives named in its sharer's language; everyone reads it in their own.
+  const peerName = (peer: RoomParticipant) => {
+    const owner = peer.screenOf && call.participants.find((p) => p.id === peer.screenOf);
+    return owner ? screenNameOf(owner.name) : peer.name;
   };
   const tiles: TileModel[] = [
     {
@@ -629,17 +470,49 @@ export const RoomCallHost: React.FC = () => {
       key: peer.id,
       testId: 'room-call-tile',
       peerId: peer.id,
-      name: peer.name,
+      name: peerName(peer),
       stream: peer.stream,
       self: false,
       agent: peer.isAgent,
+      screen: !!peer.screenOf,
       route: peer.route,
       audioEnabled: peer.audioEnabled,
       videoEnabled: peer.videoEnabled,
       connectionState: peer.connectionState,
+      paused: peer.paused,
     })),
   ];
-  const main = mainTile(call.participants.map((p) => p.id), pinned);
+  // The floating window shows the people, not the AI assistant; alone, it shows yourself.
+  const pipPeople = tiles.filter((tile) => !tile.self && !tile.agent).map((tile) => ({ ...tile, route: null }));
+  const pipTiles = pipPeople.length ? pipPeople : tiles.slice(0, 1);
+  const previewShown = preview && !!call.sharedScreen;
+  if (call.sharedScreen && previewShown) {
+    tiles.push({
+      key: OWN_SCREEN_TILE,
+      testId: 'room-call-tile-own-screen',
+      name: screenName,
+      stream: call.sharedScreen.stream,
+      self: true,
+      screen: true,
+      audioEnabled: true,
+      videoEnabled: true,
+      paused: call.sharedScreen.paused,
+      action: (
+        <Tooltip title={t('roomCall.stopSharing')}>
+          <IconButton
+            size="small"
+            aria-label={t('roomCall.stopSharing')}
+            onClick={() => roomCall.stopSharing()}
+            sx={{ ...smallButton, color: 'error.light' }}
+          >
+            <StopSharingIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      ),
+    });
+  }
+  // It becomes the large picture only when you pick it.
+  const main = previewShown && pinned === OWN_SCREEN_TILE ? pinned : mainTile(call.participants.map((p) => p.id), pinned);
   const mainModel = tiles.find((tile) => tile.key === main) ?? tiles[0];
   const others = tiles.filter((tile) => tile !== mainModel);
   // Equal tiles keep the camera's shape and are as large as the window allows: no face is cut off.
@@ -658,6 +531,40 @@ export const RoomCallHost: React.FC = () => {
       setInviting(false);
     }
   };
+
+  const toggleSharing = async () => {
+    if (call.sharedScreen) return roomCall.stopSharing();
+    setPicking(true);
+    try {
+      const shared = await roomCall.shareScreen(screenName);
+      if (!shared) setEnded(t('roomCall.shareFailed'));
+    } finally {
+      setPicking(false);
+    }
+  };
+  const togglePreview = () => {
+    // The single layout hides every small picture.
+    if (!preview && layout === 'solo') setLayout('speaker');
+    setPreview(!preview);
+  };
+  const sharingPaused = !!call.sharedScreen?.paused;
+  const sharingActions = [
+    {
+      id: 'pause',
+      label: sharingPaused ? t('roomCall.resumeSharing') : t('roomCall.pauseSharing'),
+      icon: sharingPaused ? <ResumeIcon fontSize="small" /> : <PauseIcon fontSize="small" />,
+      onClick: () => roomCall.setSharingPaused(!sharingPaused),
+    },
+    {
+      id: 'preview',
+      label: preview ? t('roomCall.hidePreview') : t('roomCall.showPreview'),
+      icon: preview ? <HidePreviewIcon fontSize="small" /> : <ShowPreviewIcon fontSize="small" />,
+      onClick: togglePreview,
+    },
+    ...(pipSupported
+      ? [{ id: 'pip', label: pip ? t('roomCall.closePip') : t('roomCall.openPip'), icon: <PipIcon fontSize="small" />, onClick: togglePip }]
+      : []),
+  ];
 
   const stage =
     layout === 'grid' ? (
@@ -899,6 +806,37 @@ export const RoomCallHost: React.FC = () => {
                     {call.mediaIssue === 'denied' ? t('roomCall.mediaDenied') : t('roomCall.mediaUnavailable')}
                   </Typography>
                 )}
+                {call.sharedScreen && (
+                  <BoxAny data-testid="room-call-sharing" sx={{ ...pill, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.5, pr: 0.5 }}>
+                    <Typography variant="body2" role="status" sx={{ mr: 0.5 }}>
+                      {sharingPaused ? t('roomCall.sharingPaused') : t('roomCall.sharing')}
+                    </Typography>
+                    {sharingActions.map((action) => (
+                      <Tooltip key={action.id} title={action.label}>
+                        <IconButton
+                          size="small"
+                          color="inherit"
+                          data-testid={`room-call-sharing-${action.id}`}
+                          aria-label={action.label}
+                          onClick={action.onClick}
+                          sx={{ flex: 'none', pointerEvents: 'auto', p: 0.5 }}
+                        >
+                          {action.icon}
+                        </IconButton>
+                      </Tooltip>
+                    ))}
+                    <Button
+                      size="small"
+                      color="error"
+                      variant="contained"
+                      data-testid="room-call-stop-sharing"
+                      onClick={() => roomCall.stopSharing()}
+                      sx={{ flex: 'none', pointerEvents: 'auto', borderRadius: 4, py: 0, textTransform: 'none' }}
+                    >
+                      {t('roomCall.stopSharing')}
+                    </Button>
+                  </BoxAny>
+                )}
               </BoxAny>
               <BoxAny sx={{ flex: 1, minHeight: 0 }} />
 
@@ -977,6 +915,21 @@ export const RoomCallHost: React.FC = () => {
                       </IconButton>
                     </Tooltip>
                   )}
+                  {RoomCall.canShareScreen() && (
+                    <Tooltip title={call.sharedScreen ? t('roomCall.stopSharing') : t('roomCall.shareScreen')}>
+                      <span>
+                        <IconButton
+                          sx={{ ...roundButton, ...(call.sharedScreen && { color: 'primary.light' }) }}
+                          data-testid="room-call-share-screen"
+                          aria-label={call.sharedScreen ? t('roomCall.stopSharing') : t('roomCall.shareScreen')}
+                          onClick={() => void toggleSharing()}
+                          disabled={picking || (call.status !== 'joined' && !call.sharedScreen)}
+                        >
+                          {call.sharedScreen ? <StopSharingIcon /> : <ShareScreenIcon />}
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  )}
                   <Tooltip title={agentPresent ? t('roomCall.agentJoined') : t('roomCall.inviteAgent')}>
                     <span>
                       <IconButton
@@ -1014,6 +967,11 @@ export const RoomCallHost: React.FC = () => {
         </BoxAny>
         {chatOpen && <CallChat beside={chatBeside} />}
       </Paper>
+      {pip && (
+        <ThemeProvider theme={overlayTheme}>
+          <CallPip win={pip} tiles={pipTiles} labels={tileLabels} />
+        </ThemeProvider>
+      )}
       {toast}
     </>
   );

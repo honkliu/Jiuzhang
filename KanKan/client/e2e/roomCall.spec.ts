@@ -487,3 +487,88 @@ test('the video fills the screen and a tap shows or hides the controls without m
   expect((await phone.getByTestId('room-chat').boundingBox())!.y).toBeGreaterThanOrEqual(video.y + video.height);
   await expect(callWindow).toHaveAttribute('data-controls', 'hidden');
 });
+
+test('a shared screen is one more participant, shown large to the others', async ({ browser }) => {
+  const join = async (name: string, room = 'scrn1') => {
+    const context = await browser.newContext();
+    contexts.push(context);
+    const page = await context.newPage();
+    // Keep the connections, to check what is really sent.
+    await page.addInitScript(() => {
+      const w = window as any;
+      w.pcs = [];
+      const Native = window.RTCPeerConnection;
+      w.RTCPeerConnection = class extends Native {
+        constructor(config?: RTCConfiguration) {
+          super(config);
+          w.pcs.push(this);
+        }
+      };
+      const capture = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getDisplayMedia = async (options) => (w.captured = await capture(options));
+    });
+    await page.goto(`/square?room=${room}&name=${name}`);
+    await expectJoined(page);
+    return page;
+  };
+  const directions = (page: Page) =>
+    page.evaluate(() =>
+      ((window as any).pcs as RTCPeerConnection[])
+        .filter((pc) => pc.connectionState === 'connected')
+        .map((pc) => pc.getTransceivers().map((t) => t.currentDirection).join())
+        .sort(),
+    );
+  const screenOn = (page: Page, name = 'Alice') => page.locator(`[data-screen="true"][data-name^="${name}"]`);
+
+  const alice = await join('Alice');
+  const bob = await join('Bob');
+  await expectRemoteMedia(bob, 1);
+  await press(bob, 'room-call-grid');
+
+  await press(alice, 'room-call-share-screen');
+  await expect(alice.getByTestId('room-call-sharing')).toBeVisible();
+  await expect(screenOn(bob)).toHaveAttribute('data-role', 'main');
+  await expectRemoteMedia(bob, 2);
+  // Alice does not get her own screen, and Bob does not send his camera a second time.
+  await expect(alice.getByTestId('room-call-tile')).toHaveCount(1);
+  expect(await directions(bob)).toEqual(['recvonly,recvonly', 'sendrecv,sendrecv']);
+
+  // Others can still be picked, and someone who joins later gets the screen too.
+  await bob.locator('[data-testid="room-call-tile"][data-name="Alice"]').click();
+  await expect(screenOn(bob)).toHaveAttribute('data-role', 'thumb');
+  const carol = await join('Carol');
+  await expect(screenOn(carol)).toHaveAttribute('data-role', 'main');
+  await expectRemoteMedia(carol, 3);
+  expect(await directions(carol)).toEqual(['recvonly,recvonly', 'sendrecv,sendrecv', 'sendrecv,sendrecv']);
+
+  // Two people can share at the same time.
+  await press(bob, 'room-call-share-screen');
+  await expect(screenOn(alice, 'Bob')).toHaveAttribute('data-role', 'main');
+  await expectRemoteMedia(carol, 4);
+  await expect(bob.getByTestId('room-call-tile')).toHaveCount(3);
+  await bob.getByTestId('room-call-stop-sharing').click();
+  await expect(screenOn(alice, 'Bob')).toHaveCount(0);
+
+  // Chat reaches each person once.
+  await press(carol, 'room-chat-toggle');
+  await carol.getByTestId('room-chat-input').fill('hi');
+  await carol.getByTestId('room-chat-send').click();
+  await press(bob, 'room-chat-toggle');
+  await expect(bob.getByTestId('room-chat-message')).toHaveCount(1);
+
+  // Stopping ends the screen only; leaving takes the screen along.
+  await alice.getByTestId('room-call-stop-sharing').click();
+  await expect(screenOn(bob)).toHaveCount(0);
+  await expect(bob.getByTestId('room-call-tile')).toHaveCount(2);
+  await press(alice, 'room-call-share-screen');
+  await expect(screenOn(bob)).toHaveAttribute('data-role', 'main');
+  await alice.close();
+  await expect(bob.getByTestId('room-call-tile')).toHaveCount(1);
+
+  // The Leave button also ends the capture itself, so nothing is left to send.
+  await press(bob, 'room-call-share-screen');
+  await expect(screenOn(carol, 'Bob')).toHaveAttribute('data-role', 'main');
+  await press(bob, 'room-call-leave');
+  await expect(carol.getByTestId('room-call-tile')).toHaveCount(0);
+  expect(await bob.evaluate(() => ((window as any).captured as MediaStream).getTracks().map((t) => t.readyState))).not.toContain('live');
+});

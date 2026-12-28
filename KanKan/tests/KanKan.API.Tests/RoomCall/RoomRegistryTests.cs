@@ -100,6 +100,28 @@ public class RoomRegistryTests
     }
 
     [Fact]
+    public void ScreensDoNotTakeAPlaceAndCannotShareOrInvite()
+    {
+        var registry = CreateRegistry(maxMembers: 2);
+        registry.Join("c1", "room1", "", "A");
+        Assert.True(registry.JoinScreen("screen1", registry.ScreenKeyOf("c1"), "A's screen").Ok);
+
+        Assert.True(registry.Join("c2", "room1", "", "B").Ok);
+        Assert.Equal(RoomJoinErrors.Full, registry.Join("c3", "room1", "", "C").Error);
+        Assert.True(registry.JoinScreen("screen2", registry.ScreenKeyOf("c2"), "B's screen").Ok);
+
+        Assert.Null(registry.ScreenKeyOf("screen1"));
+        Assert.Null(registry.RoomOfPerson("screen1"));
+        Assert.Null(registry.ScreenKeyOf("nobody"));
+        Assert.False(registry.JoinScreen("screen3", null, "x").Ok);
+        Assert.False(registry.JoinScreen("screen3", "wrong", "x").Ok);
+
+        // Stopping the share leaves its owner in the room.
+        Assert.Equal(new[] { "screen1" }, registry.Leave("screen1")!.RemovedIds);
+        Assert.NotNull(registry.RoomOfPerson("c1"));
+    }
+
+    [Fact]
     public void AreInSameRoomOnlyForDistinctMembersOfOneRoom()
     {
         var registry = CreateRegistry();

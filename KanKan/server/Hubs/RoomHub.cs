@@ -42,12 +42,32 @@ public sealed class RoomHub : Hub
         await LeaveCurrentRoomAsync();
 
         var isAgent = _agentIdentity.IsAgent(Context.GetHttpContext());
-        var outcome = _rooms.Join(Context.ConnectionId, roomId, token, name, isAgent);
+        return await AnnounceAsync(_rooms.Join(Context.ConnectionId, roomId, token, name, isAgent));
+    }
+
+    /// <summary>
+    /// Lets the caller share their screen: returns the key with which a second connection joins
+    /// through <see cref="JoinScreen"/>, or null when the caller is not in a room.
+    /// </summary>
+    public string? ShareScreen() => _rooms.ScreenKeyOf(Context.ConnectionId);
+
+    /// <summary>Joins the room of the key's owner as their shared screen, which the others see as one more member.</summary>
+    public async Task<RoomJoinResult> JoinScreen(string key, string? name)
+    {
+        await LeaveCurrentRoomAsync();
+        return await AnnounceAsync(_rooms.JoinScreen(Context.ConnectionId, key, name));
+    }
+
+    private async Task<RoomJoinResult> AnnounceAsync(RoomJoinOutcome outcome)
+    {
         if (!outcome.Ok || outcome.Self is null)
             return new RoomJoinResult(false, outcome.Error, outcome.RoomId, null, false, Array.Empty<RoomPeer>(), Array.Empty<RoomIceServer>());
 
-        if (outcome.Peers.Count > 0)
-            await Clients.Clients(outcome.Peers.Select(p => p.Id).ToList()).SendAsync("PeerJoined", outcome.Self);
+        var others = outcome.Peers.Select(p => p.Id).ToList();
+        if (outcome.ReplacedId is not null)
+            await Clients.Clients(others).SendAsync("PeerLeft", outcome.ReplacedId);
+        if (others.Count > 0)
+            await Clients.Clients(others).SendAsync("PeerJoined", outcome.Self);
 
         _logger.LogInformation("Room {RoomId}: {MemberId} joined ({Count} members)", outcome.RoomId, Context.ConnectionId, outcome.Peers.Count + 1);
         return new RoomJoinResult(true, null, outcome.RoomId, outcome.Self.Id, outcome.Self.IsCreator, outcome.Peers,
@@ -89,7 +109,8 @@ public sealed class RoomHub : Hub
         if (left is null) return;
 
         if (left.RemainingPeerIds.Count > 0)
-            await Clients.Clients(left.RemainingPeerIds).SendAsync("PeerLeft", Context.ConnectionId);
+            foreach (var id in left.RemovedIds)
+                await Clients.Clients(left.RemainingPeerIds).SendAsync("PeerLeft", id);
         _logger.LogInformation("Room {RoomId}: {MemberId} left ({Count} remaining)", left.RoomId, Context.ConnectionId, left.RemainingPeerIds.Count);
     }
 }

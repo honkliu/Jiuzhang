@@ -6,6 +6,7 @@
   "author": "Architecture Team",
   "license": "MIT",
   "dependencies": {
+    "@emotion/cache": "^11.11.0",
     "@emotion/react": "^11.11.0",
     "@emotion/styled": "^11.11.0",
     "@floating-ui/react": "^0.27.19",

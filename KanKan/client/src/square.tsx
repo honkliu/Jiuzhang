@@ -14,9 +14,12 @@ document.title = 'KanKan Square';
 const baseTheme = createTheme(getSkin(DEFAULT_SKIN_ID).theme);
 const theme = createTheme(baseTheme, createSkinFoundation(baseTheme));
 
+// Guests have no language setting, so the browser's language decides.
+const language = navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <LanguageProvider fixedLanguage="en">
+    <LanguageProvider fixedLanguage={language}>
       <ThemeProvider theme={theme}>
         <CssBaseline />
         <SquarePage />

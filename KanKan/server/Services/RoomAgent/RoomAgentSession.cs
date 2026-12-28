@@ -63,6 +63,7 @@ internal sealed class RoomAgentSession : IRoomAgentContext, IRoomAgentPeerEvents
 
     public string RoomId { get; }
 
+
     /// <summary>Joins the room; returns the hub's error code, or null on success.</summary>
     public async Task<string?> StartAsync(CancellationToken cancellationToken)
     {
@@ -77,6 +78,8 @@ internal sealed class RoomAgentSession : IRoomAgentContext, IRoomAgentPeerEvents
     }
 
     public string? NameOf(string peerId) => _peers.TryGetValue(peerId, out var peer) ? peer.Name : null;
+
+    public bool IsScreen(string peerId) => _peers.TryGetValue(peerId, out var peer) && peer.IsScreen;
 
     public void Broadcast(string text)
     {
@@ -122,7 +125,7 @@ internal sealed class RoomAgentSession : IRoomAgentContext, IRoomAgentPeerEvents
 
     private async Task AddPeerAsync(RoomPeer info, bool sendOffer)
     {
-        var peer = new AgentPeer(info.Id, info.Name, _bindAddress,
+        var peer = new AgentPeer(info.Id, info.Name, info.ScreenOf is not null, _bindAddress,
             payload => RelayAsync(info.Id, payload), this, _logger);
         if (!_peers.TryAdd(info.Id, peer))
         {

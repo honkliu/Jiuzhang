@@ -6,6 +6,9 @@
  * Each peer connection always carries one audio and one video transceiver, so muting or turning
  * the camera off never needs renegotiation.
  *
+ * A shared screen is one more participant: the sharer's browser joins a second time, through a
+ * RoomCall of its own that only sends the screen's picture and sound.
+ *
  * This file has no framework dependencies.
  */
 import * as signalR from '@microsoft/signalr';
@@ -64,12 +67,16 @@ export interface RoomParticipant {
   isCreator: boolean;
   /** KanKan's AI room agent: it listens and posts to the chat, but sends no media. */
   isAgent: boolean;
+  /** A shared screen: the id of the person sharing it. */
+  screenOf: string | null;
   stream: MediaStream;
   connectionState: RTCPeerConnectionState | 'new';
   /** How the connected media flows; `null` until known. */
   route: RoomRoute | null;
   audioEnabled: boolean;
   videoEnabled: boolean;
+  /** A shared screen on hold: its last picture stays and its sound is silent. */
+  paused: boolean;
 }
 
 /** Media goes straight between the two browsers, or through the TURN relay. */
@@ -111,11 +118,18 @@ export interface RoomCallSnapshot {
   facingMode: 'user' | 'environment' | null;
   /** Set when the camera/microphone could not be opened; the call continues receive-only. */
   mediaIssue: MediaIssue;
+  /** What this device is showing to the others. */
+  sharedScreen: SharedScreen | null;
   participants: RoomParticipant[];
   /** Text sent during this call, oldest first. Never stored; gone when the call ends. */
   messages: RoomChatMessage[];
   /** Why the last call ended unexpectedly. */
   endedReason: RoomCallErrorCode | null;
+}
+
+export interface SharedScreen {
+  stream: MediaStream;
+  paused: boolean;
 }
 
 export interface RoomChatMessage {
@@ -134,6 +148,69 @@ export interface RoomChatMessage {
 export const MAX_CHAT_TEXT = 2000;
 const MAX_CHAT_MESSAGES = 200;
 const LEAVE_TIMEOUT_MS = 1000;
+
+const SCREEN_FRAME_RATE = 30;
+const SCREEN_VIDEO_BITRATE = 30_000_000;
+const SCREEN_AUDIO_BITRATE = 192_000;
+/** Best first for text; the browser's own order (VP8 first) follows. */
+const SCREEN_CODECS = ['video/AV1', 'video/VP9'];
+
+/** Newer screen capture options that TypeScript's DOM types do not know yet. */
+interface ScreenCaptureOptions extends DisplayMediaStreamOptions {
+  audio: MediaTrackConstraints & { restrictOwnAudio: boolean };
+  systemAudio: 'include' | 'exclude';
+  windowAudio: 'window' | 'system' | 'exclude';
+  surfaceSwitching: 'include' | 'exclude';
+  selfBrowserSurface: 'include' | 'exclude';
+}
+
+const SCREEN_CAPTURE: ScreenCaptureOptions = {
+  video: { displaySurface: 'window', frameRate: SCREEN_FRAME_RATE, width: { max: 3840 }, height: { max: 2160 } },
+  // The sound is played as it is, and without the call's own voices, which would come back as an echo.
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true },
+  systemAudio: 'include',
+  windowAudio: 'window',
+  surfaceSwitching: 'include',
+  selfBrowserSurface: 'exclude',
+};
+
+/**
+ * Whether everything on a monitor is being captured, including whatever this page shows there.
+ * A browser that does not say what was picked counts as yes.
+ */
+export function capturesWholeMonitor(stream: MediaStream): boolean {
+  const surface = stream.getVideoTracks()[0]?.getSettings().displaySurface;
+  return surface !== 'window' && surface !== 'browser';
+}
+
+/** Puts the codecs that draw text best first. */
+function preferScreenCodecs(transceiver: RTCRtpTransceiver) {
+  const codecs = RTCRtpSender.getCapabilities('video')?.codecs;
+  if (!codecs) return;
+  const rank = (codec: { mimeType: string }) => {
+    const index = SCREEN_CODECS.indexOf(codec.mimeType);
+    return index < 0 ? SCREEN_CODECS.length : index;
+  };
+  transceiver.setCodecPreferences([...codecs].sort((a, b) => rank(a) - rank(b)));
+}
+
+/**
+ * Sends at the full bitrate from the first frame. WebRTC otherwise starts at about 300 kbit/s and
+ * climbs, which blurs a screen for seconds; Chromium takes the start value only from the other
+ * side's description.
+ */
+function startAtFullBitrate(sdp: string): string {
+  const option = `x-google-start-bitrate=${SCREEN_VIDEO_BITRATE / 1000}`;
+  return sdp
+    .split(/(?=^m=)/m)
+    .map((section) => {
+      if (!section.startsWith('m=video')) return section;
+      return section.replace(/^a=rtpmap:(\d+) (?:AV1|VP9|VP8|H264|H265)\/[^\r\n]*/gm, (line, id: string) =>
+        new RegExp(`^a=fmtp:${id} `, 'm').test(section) ? line : `${line}\r\na=fmtp:${id} ${option}`,
+      ).replace(/^a=fmtp:\d+ (?!apt=)(?!x-google)[^\r\n]*/gm, (line) => `${line};${option}`);
+    })
+    .join('');
+}
 
 /** How a call shows its participants: all equal, one large with the rest small, or one only. */
 export type RoomLayout = 'grid' | 'speaker' | 'solo';
@@ -175,6 +252,8 @@ export interface RoomCallOptions {
   iceServers?: RTCIceServer[];
   /** Connect with WebSockets only and skip the negotiate request (no CORS needed). */
   skipNegotiation?: boolean;
+  /** Take part as someone's shared screen: only send this stream, which stays the caller's to stop. */
+  screen?: { key: string; ownerId: string; stream: MediaStream };
 }
 
 export interface JoinRoomOptions {
@@ -185,13 +264,21 @@ export interface JoinRoomOptions {
   video?: boolean;
 }
 
+interface PeerInfo {
+  id: string;
+  name: string;
+  isCreator: boolean;
+  isAgent?: boolean;
+  screenOf?: string | null;
+}
+
 interface JoinResult {
   ok: boolean;
   error: string | null;
   roomId: string;
   selfId: string | null;
   isCreator: boolean;
-  peers: Array<{ id: string; name: string; isCreator: boolean; isAgent?: boolean }>;
+  peers: PeerInfo[];
   /** TURN relays with this member's time-limited credentials. Absent on servers without TURN. */
   iceServers?: RTCIceServer[] | null;
 }
@@ -199,7 +286,7 @@ interface JoinResult {
 type SignalPayload =
   | { type: 'offer' | 'answer'; sdp: string }
   | { type: 'ice'; candidate: RTCIceCandidateInit }
-  | { type: 'media'; audio: boolean; video: boolean };
+  | { type: 'media'; audio: boolean; video: boolean; paused?: boolean };
 
 interface PeerEntry {
   info: RoomParticipant;
@@ -225,6 +312,7 @@ export const initialSnapshot: RoomCallSnapshot = {
   cameraCount: 0,
   facingMode: null,
   mediaIssue: null,
+  sharedScreen: null,
   participants: [],
   messages: [],
   endedReason: null,
@@ -235,6 +323,7 @@ export class RoomCall {
   private readonly iceServers: RTCIceServer[];
   private serverIceServers: RTCIceServer[] = [];
   private readonly skipNegotiation: boolean;
+  private readonly screen: RoomCallOptions['screen'];
   private readonly listeners = new Set<() => void>();
   private readonly peers = new Map<string, PeerEntry>();
   private hub: signalR.HubConnection | null = null;
@@ -244,16 +333,26 @@ export class RoomCall {
   private generation = 0;
   private messageSeq = 0;
   private switchingCamera = false;
+  /** What this device is sharing, and the second connection that sends it. */
+  private share: { name: string; stream: MediaStream; call: RoomCall | null } | null = null;
+  /** For a shared screen's own call: nothing new is shown until it is resumed. */
+  private paused = false;
   private readonly onDeviceChange = () => void this.countCameras();
 
   constructor(options: RoomCallOptions) {
     this.hubUrl = options.hubUrl;
     this.iceServers = options.iceServers ?? DEFAULT_ICE_SERVERS;
     this.skipNegotiation = options.skipNegotiation ?? false;
+    this.screen = options.screen;
   }
 
   static isSupported(): boolean {
     return typeof RTCPeerConnection !== 'undefined';
+  }
+
+  /** Phones can watch a shared screen but not share theirs. */
+  static canShareScreen(): boolean {
+    return typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -279,20 +378,24 @@ export class RoomCall {
     this.update({ ...initialSnapshot, status: 'joining', roomId, token, selfName: options.name });
 
     try {
-      const { stream, issue } = await openLocalMedia(options.audio ?? true, options.video ?? true);
-      if (generation !== this.generation) {
-        stopStream(stream);
-        return;
+      if (this.screen) {
+        this.update({ localStream: this.screen.stream });
+      } else {
+        const { stream, issue } = await openLocalMedia(options.audio ?? true, options.video ?? true);
+        if (generation !== this.generation) {
+          stopStream(stream);
+          return;
+        }
+        this.update({
+          localStream: stream,
+          mediaIssue: issue,
+          audioEnabled: !!stream?.getAudioTracks().length,
+          videoEnabled: !!stream?.getVideoTracks().length,
+          facingMode: facingOf(stream?.getVideoTracks()[0]),
+        });
+        navigator.mediaDevices?.addEventListener?.('devicechange', this.onDeviceChange);
+        await this.countCameras();
       }
-      this.update({
-        localStream: stream,
-        mediaIssue: issue,
-        audioEnabled: !!stream?.getAudioTracks().length,
-        videoEnabled: !!stream?.getVideoTracks().length,
-        facingMode: facingOf(stream?.getVideoTracks()[0]),
-      });
-      navigator.mediaDevices?.addEventListener?.('devicechange', this.onDeviceChange);
-      await this.countCameras();
 
       await this.connectHub();
       if (generation !== this.generation) return;
@@ -322,6 +425,105 @@ export class RoomCall {
       return (AGENT_ERRORS.has(error) ? error : 'agent-failed') as RoomAgentErrorCode;
     } catch {
       return 'agent-failed';
+    }
+  }
+
+  /**
+   * Lets the user pick a screen, window or tab and shows it to the others as one more participant
+   * called `name`. Call it straight from a click. Returns false when it could not be shared; it is
+   * not an error when the user closes the picker.
+   */
+  async shareScreen(name: string): Promise<boolean> {
+    if (this.snapshot.status !== 'joined' || this.share) return true;
+    const generation = this.generation;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia(SCREEN_CAPTURE);
+    } catch (error) {
+      return (error as DOMException)?.name === 'NotAllowedError';
+    }
+    const picture = stream.getVideoTracks()[0];
+    if (generation !== this.generation || this.share || picture?.readyState !== 'live') {
+      stopStream(stream);
+      return true;
+    }
+    // The connection was lost while the picker was open.
+    if (this.snapshot.status !== 'joined') {
+      stopStream(stream);
+      return false;
+    }
+    const share = { name, stream, call: null };
+    this.share = share;
+    // The browser's own "stop sharing" button, or the shared window was closed.
+    picture.addEventListener('ended', () => {
+      if (this.share === share) this.stopSharing();
+    });
+    this.update({ sharedScreen: { stream, paused: false } });
+    return this.sendScreen();
+  }
+
+  /** Holds the picture the others see and silences its sound, without ending the sharing. */
+  setSharingPaused(paused: boolean): void {
+    const shared = this.snapshot.sharedScreen;
+    if (!shared || shared.paused === paused) return;
+    // Silence instead of no sound at all, so that the AI assistant can finish a sentence.
+    shared.stream.getAudioTracks().forEach((t) => (t.enabled = !paused));
+    this.share?.call?.holdPicture(paused);
+    this.update({ sharedScreen: { ...shared, paused } });
+  }
+
+  private holdPicture(paused: boolean) {
+    this.paused = paused;
+    const track = paused ? null : this.snapshot.localStream?.getVideoTracks()[0] ?? null;
+    for (const [id, entry] of this.peers) {
+      // Connections still being set up get their track in attachLocalTracks.
+      for (const { sender, receiver } of entry.pc?.getTransceivers() ?? []) {
+        if (receiver.track.kind === 'video') void sender.replaceTrack(track).catch(() => undefined);
+      }
+      void this.sendMediaState(id);
+    }
+  }
+
+  stopSharing(): void {
+    const share = this.share;
+    if (!share) return;
+    this.share = null;
+    void share.call?.leave();
+    stopStream(share.stream);
+    this.update({ sharedScreen: null });
+  }
+
+  /** Connects the shared screen to the room; false when that failed and sharing ended. */
+  private async sendScreen(): Promise<boolean> {
+    const share = this.share;
+    const hub = this.hub;
+    const ownerId = this.snapshot.selfId;
+    if (!share || !hub || !ownerId) return true;
+    const current = () => this.share === share;
+    try {
+      const key = await hub.invoke<string | null>('ShareScreen');
+      if (!current()) return true;
+      if (!key) throw new RoomCallError('connection-failed');
+      const call = new RoomCall({
+        hubUrl: this.hubUrl,
+        iceServers: this.iceServers,
+        skipNegotiation: this.skipNegotiation,
+        screen: { key, ownerId, stream: share.stream },
+      });
+      call.paused = this.snapshot.sharedScreen?.paused ?? false;
+      share.call = call;
+      await call.join({ roomId: this.snapshot.roomId ?? '', token: this.snapshot.token, name: share.name });
+      if (!current()) return true;
+      if (call.getSnapshot().status !== 'joined') throw new RoomCallError('connection-lost');
+      call.subscribe(() => {
+        if (call.getSnapshot().status === 'idle' && current()) this.stopSharing();
+      });
+      return true;
+    } catch (error) {
+      if (!current()) return true;
+      console.warn('[roomCall] sharing the screen failed', error);
+      this.stopSharing();
+      return false;
     }
   }
 
@@ -403,7 +605,7 @@ export class RoomCall {
     const wire = JSON.stringify({ type: 'chat', text: body });
     let sent = false;
     for (const entry of this.peers.values()) {
-      if (entry.chat?.readyState !== 'open') continue;
+      if (entry.info.screenOf || entry.chat?.readyState !== 'open') continue;
       try {
         entry.chat.send(wire);
         sent = true;
@@ -448,9 +650,9 @@ export class RoomCall {
       .configureLogging(signalR.LogLevel.Warning);
     const hub = builder.build();
 
-    hub.on('PeerJoined', (peer: { id: string; name: string; isCreator: boolean; isAgent?: boolean }) => {
-      if (hub !== this.hub) return;
-      this.ensurePeer(peer.id, peer.name, peer.isCreator, !!peer.isAgent, false);
+    hub.on('PeerJoined', (peer: PeerInfo) => {
+      if (hub !== this.hub || !this.connectsTo(peer)) return;
+      this.ensurePeer(peer, false);
     });
     hub.on('PeerLeft', (peerId: string) => {
       if (hub !== this.hub) return;
@@ -463,6 +665,12 @@ export class RoomCall {
     hub.onreconnecting(() => {
       if (hub !== this.hub) return;
       // The server dropped our membership with the old connection; peers have closed their side.
+      // Out of the room nothing may be captured, and sharing starts again only when the user asks.
+      if (this.screen) {
+        void this.teardown('connection-lost');
+        return;
+      }
+      this.stopSharing();
       this.closeAllPeers();
       this.update({ status: 'reconnecting', selfId: null });
     });
@@ -487,7 +695,9 @@ export class RoomCall {
     const args = this.joinArgs;
     if (!hub || !args) return;
 
-    const result = await hub.invoke<JoinResult>('Join', args.roomId, args.token, args.name);
+    const result = this.screen
+      ? await hub.invoke<JoinResult>('JoinScreen', this.screen.key, args.name)
+      : await hub.invoke<JoinResult>('Join', args.roomId, args.token, args.name);
     if (hub !== this.hub) return;
     if (!result.ok) {
       const code = (result.error && JOIN_ERRORS.has(result.error) ? result.error : 'connection-failed') as RoomCallErrorCode;
@@ -497,12 +707,19 @@ export class RoomCall {
     this.serverIceServers = result.iceServers ?? [];
     this.update({ status: 'joined', roomId: result.roomId, selfId: result.selfId, isCreator: result.isCreator });
     for (const peer of result.peers) {
-      this.ensurePeer(peer.id, peer.name, peer.isCreator, !!peer.isAgent, true);
+      if (!this.connectsTo(peer)) continue;
+      this.ensurePeer(peer, true);
       this.enqueue(peer.id, () => this.sendOffer(peer.id, false));
     }
   }
 
-  private ensurePeer(id: string, name: string, isCreator: boolean, isAgent: boolean, initiator: boolean): PeerEntry {
+  /** A screen goes to everyone but its owner, who sees the real one, and other screens. */
+  private connectsTo(peer: PeerInfo): boolean {
+    if (this.screen) return peer.id !== this.screen.ownerId && !peer.screenOf;
+    return !peer.screenOf || peer.screenOf !== this.snapshot.selfId;
+  }
+
+  private ensurePeer({ id, name, isCreator, isAgent, screenOf }: PeerInfo, initiator: boolean): PeerEntry {
     let entry = this.peers.get(id);
     if (!entry) {
       entry = {
@@ -510,12 +727,14 @@ export class RoomCall {
           id,
           name,
           isCreator,
-          isAgent,
+          isAgent: !!isAgent,
+          screenOf: screenOf ?? null,
           stream: new MediaStream(),
           connectionState: 'new',
           route: null,
           audioEnabled: true,
           videoEnabled: true,
+          paused: false,
         },
         pc: null,
         chat: null,
@@ -573,6 +792,7 @@ export class RoomCall {
     };
 
     entry.pc = pc;
+    if (this.screen) return pc;
     // Both sides create the same pre-agreed channel, so it needs no extra signaling.
     const chat = pc.createDataChannel('chat', { negotiated: true, id: 0 });
     chat.onmessage = (event) => {
@@ -596,14 +816,33 @@ export class RoomCall {
 
   private attachLocalTracks(pc: RTCPeerConnection) {
     const stream = this.snapshot.localStream;
+    const direction = this.screen ? 'sendonly' : 'sendrecv';
     for (const kind of ['audio', 'video'] as const) {
-      const track = (kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks())?.[0] ?? null;
+      const held = kind === 'video' && this.paused;
+      const track = (held ? undefined : kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks())?.[0] ?? null;
       let transceiver = pc
         .getTransceivers()
         .find((t) => (t.receiver.track?.kind ?? t.sender.track?.kind) === kind && t.direction !== 'stopped');
-      if (!transceiver) transceiver = pc.addTransceiver(kind, { direction: 'sendrecv' });
-      transceiver.direction = 'sendrecv';
+      if (!transceiver) transceiver = pc.addTransceiver(kind, { direction });
+      transceiver.direction = direction;
+      if (this.screen && kind === 'video') preferScreenCodecs(transceiver);
       if (transceiver.sender.track !== track) void transceiver.sender.replaceTrack(track);
+    }
+  }
+
+  /** A shared screen stays sharp at full size; a computer that cannot keep up sends fewer frames. */
+  private async tuneScreen(pc: RTCPeerConnection) {
+    if (!this.screen) return;
+    // A paused screen has no video track for now, but its settings stay for when it is resumed.
+    for (const { sender, receiver } of pc.getTransceivers()) {
+      const video = receiver.track.kind === 'video';
+      const parameters = sender.getParameters();
+      for (const encoding of parameters.encodings) {
+        encoding.maxBitrate = video ? SCREEN_VIDEO_BITRATE : SCREEN_AUDIO_BITRATE;
+        if (video) encoding.maxFramerate = SCREEN_FRAME_RATE;
+      }
+      if (video) parameters.degradationPreference = 'maintain-resolution';
+      await sender.setParameters(parameters).catch((error) => console.warn('[roomCall] screen quality not set', error));
     }
   }
 
@@ -614,6 +853,7 @@ export class RoomCall {
     this.attachLocalTracks(pc);
     const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
     await pc.setLocalDescription(offer);
+    await this.tuneScreen(pc);
     await this.relay(peerId, { type: 'offer', sdp: pc.localDescription?.sdp ?? offer.sdp ?? '' });
     await this.sendMediaState(peerId);
   }
@@ -625,10 +865,11 @@ export class RoomCall {
     switch (payload.type) {
       case 'offer': {
         const pc = entry.pc ?? this.createPeerConnection(entry);
-        await pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
+        await pc.setRemoteDescription({ type: 'offer', sdp: this.screen ? startAtFullBitrate(payload.sdp) : payload.sdp });
         this.attachLocalTracks(pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
+        await this.tuneScreen(pc);
         await this.relay(fromId, { type: 'answer', sdp: pc.localDescription?.sdp ?? answer.sdp ?? '' });
         await this.flushCandidates(entry);
         await this.sendMediaState(fromId);
@@ -636,7 +877,7 @@ export class RoomCall {
       }
       case 'answer': {
         if (!entry.pc || entry.pc.signalingState !== 'have-local-offer') return;
-        await entry.pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
+        await entry.pc.setRemoteDescription({ type: 'answer', sdp: this.screen ? startAtFullBitrate(payload.sdp) : payload.sdp });
         await this.flushCandidates(entry);
         break;
       }
@@ -649,7 +890,7 @@ export class RoomCall {
         break;
       }
       case 'media': {
-        entry.info = { ...entry.info, audioEnabled: !!payload.audio, videoEnabled: !!payload.video };
+        entry.info = { ...entry.info, audioEnabled: !!payload.audio, videoEnabled: !!payload.video, paused: payload.paused === true };
         this.emitParticipants();
         break;
       }
@@ -669,6 +910,7 @@ export class RoomCall {
       type: 'media',
       audio: !!stream?.getAudioTracks().length && this.snapshot.audioEnabled,
       video: !!stream?.getVideoTracks().length && this.snapshot.videoEnabled,
+      ...(this.screen && { paused: this.paused }),
     });
   }
 
@@ -701,8 +943,9 @@ export class RoomCall {
     const hub = this.hub;
     this.hub = null;
     this.joinArgs = null;
+    this.stopSharing();
     this.closeAllPeers();
-    stopStream(this.snapshot.localStream);
+    if (!this.screen) stopStream(this.snapshot.localStream);
     navigator.mediaDevices?.removeEventListener?.('devicechange', this.onDeviceChange);
     this.update({ ...initialSnapshot, endedReason: reason });
     if (!hub) return;

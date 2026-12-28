@@ -8,6 +8,9 @@ public interface IRoomAgentContext
     /// <summary>Display name of a member, or null when it is no longer in the room.</summary>
     string? NameOf(string peerId);
 
+    /// <summary>The member is a shared screen: its sound is heard, but it cannot send commands.</summary>
+    bool IsScreen(string peerId);
+
     /// <summary>Posts a chat message from the agent to everyone in the room.</summary>
     void Broadcast(string text);
 

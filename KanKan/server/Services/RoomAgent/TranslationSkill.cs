@@ -12,7 +12,8 @@ namespace KanKan.API.Services.RoomAgent;
 /// Simultaneous interpretation with Hy-SimulMT (sglang-omni realtime API). Every speaker gets
 /// their own model stream. Energy VAD cuts speech into sentences; the final translation of each
 /// sentence is posted to the room chat. Speakers choose the language they speak with /lang;
-/// the model translates zh → en and en → zh.
+/// the model translates zh → en and en → zh. A shared screen is a speaker too; anyone sets its
+/// language with /screen.
 /// </summary>
 internal sealed class TranslationSkill : IRoomAgentSkill
 {
@@ -23,6 +24,8 @@ internal sealed class TranslationSkill : IRoomAgentSkill
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, Speaker> _speakers = new();
     private volatile bool _enabled = true;
+    // What needs translating on a screen is usually a foreign video or meeting.
+    private volatile string _screenLanguage = "en";
 
     public TranslationSkill(IRoomAgentContext room, SimulMTOptions options, ILogger logger)
     {
@@ -34,6 +37,7 @@ internal sealed class TranslationSkill : IRoomAgentSkill
     public string Help =>
         "同声传译：每个人的发言会翻译后发在聊天里（中文↔英文）。\n" +
         "/lang zh 或 /lang en：设置你说的语言（默认" + LanguageNames.GetValueOrDefault(_options.DefaultLanguage, _options.DefaultLanguage) + "）。\n" +
+        "/screen zh 或 /screen en：设置共享屏幕的语言（默认" + LanguageNames[_screenLanguage] + "）。\n" +
         "/translate off 或 on：暂停或继续翻译。";
 
     public void OnAudio(string peerId, ReadOnlySpan<short> pcm16k)
@@ -57,8 +61,21 @@ internal sealed class TranslationSkill : IRoomAgentSkill
                     return true;
                 }
                 _speakers.GetOrAdd(peerId, id => new Speaker(this, id)).SetLanguage(language);
-                var target = language == "zh" ? "en" : "zh";
-                _room.Broadcast($"{_room.NameOf(peerId)} 说{LanguageNames[language]}，翻译成{LanguageNames[target]}。");
+                _room.Broadcast($"{_room.NameOf(peerId)} 说{LanguageNames[language]}，翻译成{LanguageNames[TargetOf(language)]}。");
+                return true;
+            }
+            case "/screen":
+            {
+                var language = parts.Length > 1 ? parts[1].ToLowerInvariant() : "";
+                if (!LanguageNames.ContainsKey(language))
+                {
+                    _room.SendTo(peerId, "用法：/screen zh 或 /screen en");
+                    return true;
+                }
+                _screenLanguage = language;
+                foreach (var (id, speaker) in _speakers)
+                    if (_room.IsScreen(id)) speaker.SetLanguage(language);
+                _room.Broadcast($"共享屏幕说{LanguageNames[language]}，翻译成{LanguageNames[TargetOf(language)]}。");
                 return true;
             }
             case "/translate":
@@ -72,6 +89,8 @@ internal sealed class TranslationSkill : IRoomAgentSkill
                 return false;
         }
     }
+
+    private static string TargetOf(string language) => language == "zh" ? "en" : "zh";
 
     public void OnPeerLeft(string peerId)
     {
@@ -114,7 +133,7 @@ internal sealed class TranslationSkill : IRoomAgentSkill
         {
             _skill = skill;
             _peerId = peerId;
-            _language = skill._options.DefaultLanguage;
+            _language = skill._room.IsScreen(peerId) ? skill._screenLanguage : skill._options.DefaultLanguage;
             _loop = Task.Run(RunAsync);
         }
 
@@ -188,18 +207,20 @@ internal sealed class TranslationSkill : IRoomAgentSkill
                     segmentMs += FrameMs;
                     silentMs = voiced ? 0 : silentMs + FrameMs;
                     var endOfSpeech = silentMs >= options.EndOfSpeechMs;
-                    var tooLong = segmentMs >= options.MaxSegmentMs;
+                    // A video may never fall silent, so a new language or a lost connection cannot wait for it to.
+                    var reconnect = _languageChanged || _socket?.State != WebSocketState.Open;
+                    var cut = segmentMs >= options.MaxSegmentMs || reconnect;
 
-                    if (pending.Count >= SendEveryFrames || endOfSpeech || tooLong)
+                    if (pending.Count >= SendEveryFrames || endOfSpeech || cut)
                     {
                         await SendAsync(new { type = "input_audio_buffer.append", audio = Encode(pending) }, token);
                         pending.Clear();
                     }
-                    if (endOfSpeech || tooLong)
+                    if (endOfSpeech || cut)
                     {
                         await SendAsync(new { type = "input_audio_buffer.commit" }, token);
                         segmentMs = 0;
-                        if (endOfSpeech)
+                        if (endOfSpeech || reconnect)
                         {
                             inSpeech = false;
                             voicedRun = 0;

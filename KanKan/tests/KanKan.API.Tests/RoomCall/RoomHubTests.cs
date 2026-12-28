@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using KanKan.API.Hubs;
 using KanKan.API.Options;
+using KanKan.API.Services.RoomAgent;
 using KanKan.API.Services.RoomCall;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -31,6 +32,8 @@ public sealed class RoomHubTests : IAsyncLifetime
         builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(
             new RoomCallOptions { MaxMembers = 3, TurnUrls = TurnUrls, TurnSecret = TurnSecret }));
         builder.Services.AddSingleton<RoomRegistry>();
+        builder.Services.AddSingleton<RoomAgentIdentity>();
+        builder.Services.AddSingleton<RoomAgentManager>();
         _app = builder.Build();
         _app.MapHub<RoomHub>("/hub/room");
         await _app.StartAsync();
@@ -161,6 +164,36 @@ public sealed class RoomHubTests : IAsyncLifetime
         await alice.PeerJoined.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
         Assert.True((await alice.JoinAsync("other1", "", "Alice")).Ok);
         Assert.Equal(a.SelfId, await bob.PeerLeft.Reader.ReadAsync().AsTask().WaitAsync(Timeout));
+    }
+
+    [Fact]
+    public async Task SharedScreenJoinsAsAMemberAndLeavesWithItsOwner()
+    {
+        var alice = await ConnectAsync();
+        var bob = await ConnectAsync();
+        var a = await alice.JoinAsync("room5", "k", "Alice");
+        await bob.JoinAsync("room5", "k", "Bob");
+        await alice.PeerJoined.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+        var key = await alice.Connection.InvokeAsync<string?>("ShareScreen");
+
+        var first = await ConnectAsync();
+        var firstJoin = await first.Connection.InvokeAsync<RoomJoinResult>("JoinScreen", key, "Alice's screen");
+        Assert.True(firstJoin.Ok);
+        Assert.Equal("room5", firstJoin.RoomId);
+        Assert.Single(firstJoin.IceServers);
+        var seen = await bob.PeerJoined.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+        Assert.Equal((firstJoin.SelfId, "Alice's screen", a.SelfId), (seen.Id, seen.Name, seen.ScreenOf));
+
+        // Coming back on a new connection takes the place of the old one.
+        var second = await ConnectAsync();
+        var secondJoin = await second.Connection.InvokeAsync<RoomJoinResult>("JoinScreen", key, "Alice's screen");
+        Assert.Equal(firstJoin.SelfId, await bob.PeerLeft.Reader.ReadAsync().AsTask().WaitAsync(Timeout));
+        Assert.Equal(secondJoin.SelfId, (await bob.PeerJoined.Reader.ReadAsync().AsTask().WaitAsync(Timeout)).Id);
+
+        await alice.Connection.StopAsync();
+        Assert.Equal(a.SelfId, await bob.PeerLeft.Reader.ReadAsync().AsTask().WaitAsync(Timeout));
+        Assert.Equal(secondJoin.SelfId, await bob.PeerLeft.Reader.ReadAsync().AsTask().WaitAsync(Timeout));
+        Assert.False((await first.Connection.InvokeAsync<RoomJoinResult>("JoinScreen", key, "Alice's screen")).Ok);
     }
 
     [Fact]
