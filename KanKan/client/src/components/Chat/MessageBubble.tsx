@@ -14,6 +14,8 @@ import { useSettings } from '@/settings/SettingsContext';
 import { VoiceMessageBubble } from '@/components/Chat/VoiceMessageBubble';
 import { SelectedTextMenu } from '@/components/Shared/SelectedTextMenu';
 import { MediaReferenceBadge } from '@/components/Shared/MediaReferenceBadge';
+import { mermaidComponents, remarkMermaid } from '@/components/Shared/MermaidDiagram';
+import { findCodeFences, mapOutsideCodeFences } from '@/utils/codeFences';
 
 // Work around TS2590 ("union type too complex") from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
@@ -45,7 +47,7 @@ const restorePipesInMath = () => {
   };
 };
 
-const remarkPlugins = [remarkMath, remarkGfm, restorePipesInMath];
+const remarkPlugins = [remarkMath, remarkGfm, restorePipesInMath, remarkMermaid];
 const rehypePlugins = [rehypeKatex];
 const redTagPattern = /\[red\]([\s\S]*?)\[\/red\]/gi;
 
@@ -224,8 +226,8 @@ const renderMarkdownFragment = (key: string, text: string, sx?: Record<string, u
     >
       {leadingWhitespace ? preserveBoundaryWhitespace(leadingWhitespace) : null}
       {coreText ? (
-        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
-          {escapePipesInMathForGfm(coreText)}
+        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mermaidComponents}>
+          {mapOutsideCodeFences(coreText, escapePipesInMathForGfm)}
         </ReactMarkdown>
       ) : null}
       {trailingWhitespace ? preserveBoundaryWhitespace(trailingWhitespace) : null}
@@ -237,8 +239,8 @@ const renderMarkdownWithRedTags = (input: string) => {
   const matches = Array.from(input.matchAll(redTagPattern));
   if (matches.length === 0) {
     return (
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
-        {escapePipesInMathForGfm(input)}
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mermaidComponents}>
+        {mapOutsideCodeFences(input, escapePipesInMathForGfm)}
       </ReactMarkdown>
     );
   }
@@ -419,9 +421,15 @@ const renderTextWithMentions = (text: string, names: string[] | undefined): Reac
   }
 
   const nodes: React.ReactNode[] = [];
+  const fences = findCodeFences(text);
   let cursor = 0;
   let i = 0;
   while (i < text.length) {
+    const fence = fences.find(({ start, end }) => i >= start && i < end);
+    if (fence) {
+      i = fence.end;
+      continue;
+    }
     if (text[i] === '@') {
       const hit = findMentionAt(text, i, names);
       if (hit) {

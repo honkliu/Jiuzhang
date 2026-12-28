@@ -9,6 +9,8 @@ import { ImageLightbox } from '@/components/Shared/ImageLightbox';
 import { ImageHoverPreview } from '@/components/Shared/ImageHoverPreview';
 import { VoiceMessageBubble } from '@/components/Chat/VoiceMessageBubble';
 import { SelectedTextMenu } from '@/components/Shared/SelectedTextMenu';
+import { mermaidComponents, remarkMermaid } from '@/components/Shared/MermaidDiagram';
+import { mapOutsideCodeFences } from '@/utils/codeFences';
 import { useLanguage } from '@/i18n/LanguageContext';
 
 // Work around TS2590 ("union type too complex") from MUI Box typings in some TS versions.
@@ -32,7 +34,7 @@ const restorePipesInMath = () => {
   };
 };
 
-const remarkPlugins = [remarkMath, remarkGfm, restorePipesInMath];
+const remarkPlugins = [remarkMath, remarkGfm, restorePipesInMath, remarkMermaid];
 const rehypePlugins = [rehypeKatex];
 const redTagPattern = /\[red\]([\s\S]*?)\[\/red\]/gi;
 
@@ -125,8 +127,8 @@ const renderMarkdownFragment = (key: string, text: string, sx?: Record<string, u
     >
       {leadingWhitespace ? preserveBoundaryWhitespace(leadingWhitespace) : null}
       {coreText ? (
-        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
-          {escapePipesInMathForGfm(coreText)}
+        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mermaidComponents}>
+          {mapOutsideCodeFences(coreText, escapePipesInMathForGfm)}
         </ReactMarkdown>
       ) : null}
       {trailingWhitespace ? preserveBoundaryWhitespace(trailingWhitespace) : null}
@@ -138,8 +140,8 @@ const renderMarkdownWithRedTags = (input: string) => {
   const matches = Array.from(input.matchAll(redTagPattern));
   if (matches.length === 0) {
     return (
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
-        {escapePipesInMathForGfm(input)}
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mermaidComponents}>
+        {mapOutsideCodeFences(input, escapePipesInMathForGfm)}
       </ReactMarkdown>
     );
   }
@@ -360,6 +362,12 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
       >
         <BoxAny
           ref={align === 'left' ? leftScrollRef : rightScrollRef}
+          onLoadCapture={(event: React.SyntheticEvent<HTMLElement>) => {
+            // A diagram is drawn after its message arrives; keep the end of the message in view.
+            if ((event.target as HTMLElement).hasAttribute('data-mermaid-diagram')) {
+              event.currentTarget.scrollTop = event.currentTarget.scrollHeight;
+            }
+          }}
           sx={{
             position: 'relative',
             zIndex: 1,
