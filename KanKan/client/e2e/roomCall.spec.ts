@@ -409,14 +409,19 @@ test('guests start and join a call on /square without an account or the KanKan a
   expect(rect.width).toBeGreaterThan(viewport.width - 60);
   expect(rect.height).toBeGreaterThan(viewport.height - 60);
 
-  // A second guest opens the link: room and token are filled in.
+  // A second guest opens the link and is in the call right away, under the name in it.
   const g2 = await guest();
-  await g2.page.goto(g1.page.url());
-  await expect(g2.page.getByTestId('square-room')).toHaveValue(roomId);
-  await expect(g2.page.getByTestId('square-token')).toHaveValue('q7');
-  await g2.page.getByTestId('square-name').fill('Bob');
-  await g2.page.getByTestId('square-join').click();
+  await g2.page.goto(`${g1.page.url()}&name=Bob`);
   expect(await expectJoined(g2.page)).toBe(roomId);
+  await expect.poll(() => new URL(g2.page.url()).search).toBe(`?room=${roomId}&token=q7`);
+
+  // Without a name in the link: Guest.
+  const g3 = await guest();
+  await g3.page.goto(g1.page.url());
+  await expectJoined(g3.page);
+  await expect(g1.page.locator('[data-testid="room-call-tile"][data-name="Guest"]')).toHaveCount(1);
+  await press(g3.page, 'room-call-leave');
+  await expect(g1.page.getByTestId('room-call-tile')).toHaveCount(1);
 
   // A signed-in KanKan user joins the same room from chat.
   const member = await signIn(browser, USER_A);
@@ -430,10 +435,11 @@ test('guests start and join a call on /square without an account or the KanKan a
   expect(g1.appRequests).toEqual([]);
   expect(g2.appRequests).toEqual([]);
 
-  // Leaving brings back the form.
+  // Leaving brings back the form, and a reload does not join again.
   await press(g2.page, 'room-call-leave');
   await expect(g2.page.getByTestId('room-call-window')).toHaveCount(0);
   await expect(g2.page.getByTestId('square-join')).toBeEnabled();
+  expect(new URL(g2.page.url()).search).toBe('');
   await expect(g1.page.getByTestId('room-call-tile')).toHaveCount(1);
 });
 
@@ -443,7 +449,7 @@ test('the video fills the screen and a tap shows or hides the controls without m
     contexts.push(context);
     const page = await context.newPage();
     await page.goto(url);
-    await page.getByTestId('square-join').click();
+    if (!url.includes('?')) await page.getByTestId('square-join').click();
     await expectJoined(page);
     return page;
   };

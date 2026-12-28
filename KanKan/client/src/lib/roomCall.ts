@@ -6,8 +6,7 @@
  * Each peer connection always carries one audio and one video transceiver, so muting or turning
  * the camera off never needs renegotiation.
  *
- * This file has no framework dependencies and is shared with River (ai-browser); keep the two
- * copies identical.
+ * This file has no framework dependencies.
  */
 import * as signalR from '@microsoft/signalr';
 

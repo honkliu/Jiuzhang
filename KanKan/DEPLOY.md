@@ -404,7 +404,7 @@ The config also limits abuse:
 - `sudo ss -lunpt | grep 3478` shows `turnserver` on TCP and UDP.
 - Test a call with `/square`, the guest call page; it needs no account.
   1. On a phone using mobile data (not Wi-Fi), open `https://$DOMAIN/square`. Enter a name, leave the room id empty, and start a room.
-  2. Send the address bar link (`/square?room=...&token=...`) to a second device on a different network, and join from there.
+  2. Send the address bar link (`/square?room=...&token=...`) to a second device on a different network; opening it joins the call.
   3. Both sides should see and hear each other.
 
   Two phones on mobile data usually can't connect directly, so the call has to go through coturn. If it stays on "connecting", check the Azure firewall rules (Step 0.1) and that `<TURN_SECRET>` matches in both files.

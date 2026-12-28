@@ -88,7 +88,11 @@ const VideoTile: React.FC<TileProps> = ({
     const video = videoRef.current;
     if (!video) return;
     if (video.srcObject !== stream) video.srcObject = stream;
-    if (stream) void video.play().catch(() => undefined);
+    if (!stream) return;
+    // A page opened from a link may not play sound until the first click, so try again then.
+    const play = () => void video.play().catch(() => document.addEventListener('click', play, { once: true }));
+    play();
+    return () => document.removeEventListener('click', play);
   }, [stream]);
 
   // A thumbnail takes the camera's own shape (which changes when a phone is turned), so nothing is cut off.
