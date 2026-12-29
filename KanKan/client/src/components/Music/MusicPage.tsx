@@ -37,7 +37,8 @@ import {
   type MusicAlbumGroup,
 } from './musicCatalog';
 import { MusicPlayerBar } from './MusicPlayerBar';
-import { MUSIC_FONT_STACK, musicColors, musicPageSx } from './musicStyles';
+import { musicColors, musicPageSx } from './musicStyles';
+import { SYSTEM_FONT_STACK } from '@/styles/fonts';
 import { useMusicPlayer } from './useMusicPlayer';
 
 const BoxAny = Box as any;
@@ -384,7 +385,7 @@ export const MusicPage: React.FC = () => {
                         py: 0,
                         px: 1.5,
                         borderRadius: '8px',
-                        fontFamily: MUSIC_FONT_STACK,
+                        fontFamily: SYSTEM_FONT_STACK,
                         fontSize: 13.5,
                         '&:hover, &.Mui-focusVisible': { bgcolor: colors.highlight },
                         '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'transparent', color: colors.playing },
@@ -403,53 +404,55 @@ export const MusicPage: React.FC = () => {
                 ))}
               </Menu>
             </div>
-            <div className="card albums" ref={albumsRef} aria-busy={loading} data-testid="music-albums">
-              {loading && <LinearProgress className="loading" />}
-              {!loading && matches.length === 0 && (
-                <div className="message">{t(catalog ? 'music.empty' : 'music.loadFailed')}</div>
-              )}
-              {rows.map((row) => (
-                <React.Fragment key={row.group.id}>
-                  {renderAlbum(row.group)}
-                  {row.tracks.map((record) => renderSong(row.group, record))}
-                </React.Fragment>
-              ))}
-              {preview && (
-                <div
-                  aria-hidden="true"
-                  data-testid="music-next-preview"
-                  ref={(element) => { element?.toggleAttribute('inert', true); }}
-                >
-                  {preview.kind === 'track'
-                    ? renderSong(preview.group, preview.record)
-                    : renderAlbum(preview.group)}
-                </div>
-              )}
+            <div className="card list">
+              <div className="albums" ref={albumsRef} aria-busy={loading} data-testid="music-albums">
+                {loading && <LinearProgress className="loading" />}
+                {!loading && matches.length === 0 && (
+                  <div className="message">{t(catalog ? 'music.empty' : 'music.loadFailed')}</div>
+                )}
+                {rows.map((row) => (
+                  <React.Fragment key={row.group.id}>
+                    {renderAlbum(row.group)}
+                    {row.tracks.map((record) => renderSong(row.group, record))}
+                  </React.Fragment>
+                ))}
+                {preview && (
+                  <div
+                    aria-hidden="true"
+                    data-testid="music-next-preview"
+                    ref={(element) => { element?.toggleAttribute('inert', true); }}
+                  >
+                    {preview.kind === 'track'
+                      ? renderSong(preview.group, preview.record)
+                      : renderAlbum(preview.group)}
+                  </div>
+                )}
+              </div>
+              <nav className="pages" aria-label={t('music.pagination')}>
+                {rows.length > 0 && (
+                  <ul>
+                    {pageItems.map(({ type, page: target, selected, disabled, onClick }) => {
+                      if (type === 'start-ellipsis' || type === 'end-ellipsis') return <li key={type}>…</li>;
+                      const isPage = type === 'page';
+                      return (
+                        <li key={isPage ? target : type}>
+                          <button
+                            type="button"
+                            aria-label={isPage ? t('music.goToPage').replace('{page}', String(target))
+                              : t(type === 'previous' ? 'music.previousPage' : 'music.nextPage')}
+                            aria-current={selected ? 'page' : undefined}
+                            disabled={disabled}
+                            onClick={onClick}
+                          >
+                            {isPage ? target : type === 'previous' ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </nav>
             </div>
-            <nav className="pages" aria-label={t('music.pagination')}>
-              {pageCount > 1 && (
-                <ul>
-                  {pageItems.map(({ type, page: target, selected, disabled, onClick }) => {
-                    if (type === 'start-ellipsis' || type === 'end-ellipsis') return <li key={type}>…</li>;
-                    const isPage = type === 'page';
-                    return (
-                      <li key={isPage ? target : type}>
-                        <button
-                          type="button"
-                          aria-label={isPage ? t('music.goToPage').replace('{page}', String(target))
-                            : t(type === 'previous' ? 'music.previousPage' : 'music.nextPage')}
-                          aria-current={selected ? 'page' : undefined}
-                          disabled={disabled}
-                          onClick={onClick}
-                        >
-                          {isPage ? target : type === 'previous' ? <ChevronLeftIcon /> : <ChevronRightIcon />}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </nav>
           </div>
           {!compact && (
             <section className="card detail" data-testid="music-album">

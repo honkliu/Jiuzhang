@@ -22,13 +22,13 @@ import { roomCall, useRoomCall } from '@/services/roomCall.service';
 const BoxAny = Box as any;
 
 const inputSx = {
-  px: 1,
+  px: 1.5,
   height: 32,
-  fontSize: 13,
-  borderRadius: '6px',
-  border: '1px solid',
-  borderColor: 'divider',
-  bgcolor: 'background.paper',
+  fontSize: 13.5,
+  borderRadius: '16px',
+  border: '1px solid transparent',
+  bgcolor: 'chat.pill',
+  '& input::placeholder': { color: 'chat.faint', opacity: 1 },
   '&.Mui-focused': { borderColor: 'primary.main' },
 };
 

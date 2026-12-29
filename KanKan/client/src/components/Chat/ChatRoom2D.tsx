@@ -1,41 +1,17 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box, Paper, useMediaQuery, useTheme } from '@mui/material';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 import { UserAvatar } from '@/components/Shared/UserAvatar';
 import { ImageLightbox } from '@/components/Shared/ImageLightbox';
 import { ImageHoverPreview } from '@/components/Shared/ImageHoverPreview';
 import { VoiceMessageBubble } from '@/components/Chat/VoiceMessageBubble';
 import { SelectedTextMenu } from '@/components/Shared/SelectedTextMenu';
-import { mermaidComponents, remarkMermaid } from '@/components/Shared/MermaidDiagram';
+import { renderChatMarkdown } from '@/components/Shared/chatMarkdown';
 import { mapOutsideCodeFences } from '@/utils/codeFences';
 import { useLanguage } from '@/i18n/LanguageContext';
 
 // Work around TS2590 ("union type too complex") from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
 
-const restorePipesInMath = () => {
-  return (tree: any) => {
-    const walk = (node: any) => {
-      if (!node) return;
-      if (node.type === 'inlineMath' || node.type === 'math') {
-        if (typeof node.value === 'string') {
-          node.value = node.value.replace(/\\\|/g, '|');
-        }
-      }
-      if (Array.isArray(node.children)) {
-        node.children.forEach(walk);
-      }
-    };
-
-    walk(tree);
-  };
-};
-
-const remarkPlugins = [remarkMath, remarkGfm, restorePipesInMath, remarkMermaid];
-const rehypePlugins = [rehypeKatex];
 const redTagPattern = /\[red\]([\s\S]*?)\[\/red\]/gi;
 
 const escapePipesInMathForGfm = (input: string): string => {
@@ -126,11 +102,7 @@ const renderMarkdownFragment = (key: string, text: string, sx?: Record<string, u
       sx={{ whiteSpace: 'break-spaces', '& p': { margin: 0, display: 'inline' }, ...(sx || {}) }}
     >
       {leadingWhitespace ? preserveBoundaryWhitespace(leadingWhitespace) : null}
-      {coreText ? (
-        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mermaidComponents}>
-          {mapOutsideCodeFences(coreText, escapePipesInMathForGfm)}
-        </ReactMarkdown>
-      ) : null}
+      {coreText ? renderChatMarkdown(mapOutsideCodeFences(coreText, escapePipesInMathForGfm)) : null}
       {trailingWhitespace ? preserveBoundaryWhitespace(trailingWhitespace) : null}
     </BoxAny>
   );
@@ -139,11 +111,7 @@ const renderMarkdownFragment = (key: string, text: string, sx?: Record<string, u
 const renderMarkdownWithRedTags = (input: string) => {
   const matches = Array.from(input.matchAll(redTagPattern));
   if (matches.length === 0) {
-    return (
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mermaidComponents}>
-        {mapOutsideCodeFences(input, escapePipesInMathForGfm)}
-      </ReactMarkdown>
-    );
+    return renderChatMarkdown(mapOutsideCodeFences(input, escapePipesInMathForGfm));
   }
 
   const nodes: React.ReactNode[] = [];
@@ -253,10 +221,9 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
 
       if (!layoutRect || !leftRect || !rightRect) return;
 
-      setSpringLeftOffsets({
-        left: leftRect.left - layoutRect.left,
-        right: rightRect.left - layoutRect.left,
-      });
+      const left = leftRect.left - layoutRect.left;
+      const right = rightRect.left - layoutRect.left;
+      setSpringLeftOffsets((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
     };
 
     measure();

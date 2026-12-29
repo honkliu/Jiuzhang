@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import { AutoAwesome as MagicIcon } from '@mui/icons-material';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { LiveTheme } from '@/skins/StaticTheme';
 import {
   generationActionButtonSx,
   promptEditorSurfaceSx,
@@ -70,7 +71,8 @@ export const SelectedTextMenu: React.FC<SelectedTextMenuProps> = ({
   const isTouchDevice = useMediaQuery('(hover: none) and (pointer: coarse)');
   const containerRef = useRef<HTMLElement | null>(null);
   const selectionTimerRef = useRef<number | null>(null);
-  const [menu, setMenu] = useState<SelectionDetails | null>(null);
+  // undefined until first opened, so messages do not each carry a hidden editor.
+  const [menu, setMenu] = useState<SelectionDetails | null | undefined>(undefined);
   const [mobileAction, setMobileAction] = useState<SelectionDetails | null>(null);
 
   useEffect(() => {
@@ -202,6 +204,7 @@ export const SelectedTextMenu: React.FC<SelectedTextMenuProps> = ({
         {children}
       </BoxAny>
       {mobileAction && (
+        <LiveTheme>
         <Portal>
           <IconButton
             color="primary"
@@ -225,7 +228,10 @@ export const SelectedTextMenu: React.FC<SelectedTextMenuProps> = ({
             <MagicIcon />
           </IconButton>
         </Portal>
+        </LiveTheme>
       )}
+      {menu !== undefined && (
+      <LiveTheme>
       {isTouchDevice ? (
         <Dialog
           open={Boolean(menu)}
@@ -265,6 +271,8 @@ export const SelectedTextMenu: React.FC<SelectedTextMenuProps> = ({
         >
           {promptEditor}
         </Popover>
+      )}
+      </LiveTheme>
       )}
     </>
   );

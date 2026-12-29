@@ -10,7 +10,6 @@ import {
   Popper,
   Paper,
   Stack,
-  Chip,
   Avatar,
   ClickAwayListener,
   SxProps,
@@ -20,7 +19,6 @@ import {
   Tooltip,
   useMediaQuery,
   useTheme,
-  alpha,
 } from '@mui/material';
 import EmojiPicker, { Categories, SuggestionMode, emojiByUnified, type EmojiClickData } from 'emoji-picker-react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -37,11 +35,14 @@ import {
   Mic as MicIcon,
   StopCircle as StopCircleIcon,
   Close as CloseIcon,
+  Campaign as CampaignIcon,
+  Hardware as HardwareIcon,
 } from '@mui/icons-material';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '@/store';
 import { fetchMessages, addMessage, removeMessage, updateChat, setPendingMessage } from '@/store/chatSlice';
 import { MessageBubble } from './MessageBubble';
+import { StaticTheme } from '@/skins/StaticTheme';
 import { signalRService } from '@/services/signalr.service';
 import { chatService, type Chat, type Message } from '@/services/chat.service';
 import { imageGenerationService } from '@/services/imageGeneration.service';
@@ -62,6 +63,7 @@ import { ChatRoom3D } from './ChatRoom3D';
 import { ChatRoom2D } from './ChatRoom2D';
 import { ChatRoom4D, backgroundStampFor, type ComicParticipant } from './ChatRoom4D';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { chatSmallTextSize, chatTextSize, messageTheme } from './chatTheme';
 
 // Work around TS2590 (“union type too complex”) from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
@@ -70,6 +72,18 @@ const MAX_VOICE_DURATION_SECONDS = 60;
 const EMOJI_SUGGESTED_LS_KEY = 'epr_suggested';
 const CHAT_INPUT_DRAFT_PREFIX = 'kankan.chat.inputDraft:';
 const MAX_RECENT_EMOJIS = 8;
+/** The 2D and 3D scenes give the message box a light background in every skin, so its text must stay dark. */
+const sceneComposerTextSx = {
+  '& .MuiInputBase-input': { color: '#212223', WebkitTextFillColor: '#212223' },
+  '& .MuiInputBase-input::placeholder': { color: '#7f7f7f', WebkitTextFillColor: '#7f7f7f' },
+  '& > .chat-send.Mui-disabled': { background: 'rgba(163,177,191,.2)', color: 'rgba(0,0,0,.3)' },
+};
+const composerPopupSx = {
+  border: '1px solid',
+  borderColor: 'divider',
+  borderRadius: '12px',
+  boxShadow: '0 6px 24px rgba(0,0,0,.12)',
+};
 const EMOJI_PICKER_WIDTH = 248;
 const MESSAGE_PAGE_SIZE = 50;
 const HISTORY_LOAD_SCROLL_THRESHOLD_PX = 80;
@@ -438,9 +452,14 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
         </BoxAny>
       ) : null}
       <BoxAny ref={scrollContentRef} sx={{ px: { xs: 1, sm: 2 }, py: 2, minHeight: '100%' }}>
+        <StaticTheme theme={messageTheme}>
         {mergedMessages.map((message, index) => {
           const prevMessage = index > 0 ? mergedMessages[index - 1] : null;
           const showAvatar = !prevMessage || prevMessage.senderId !== message.senderId;
+          const nextMessage = mergedMessages[index + 1];
+          const reserveName = showAvatar && Boolean(nextMessage)
+            && nextMessage.senderId !== message.senderId
+            && message.senderId !== user?.id && nextMessage.senderId !== user?.id;
 
           // Show time separator if 5+ min gap or first message
           let timeSeparator: string | null = null;
@@ -474,6 +493,7 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
               message={message}
               isOwn={message.senderId === user?.id}
               showAvatar={showAvatar}
+              reserveName={reserveName}
               timeSeparator={timeSeparator}
               imageGallery={imageGallery.urls}
               imageIndex={imageGallery.indexById[message.id]}
@@ -485,6 +505,7 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
             />
           );
         })}
+        </StaticTheme>
       </BoxAny>
     </BoxAny>
   );
@@ -981,18 +1002,16 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
           display: 'flex',
           alignItems: 'flex-end',
           gap: 0,
-          p: 0.25,
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: '8px',
-          bgcolor: 'background.paper',
-          transition: 'border-color 120ms ease, box-shadow 120ms ease',
-          '&:focus-within': {
-            borderColor: 'primary.main',
-            boxShadow: `0 0 0 3px ${alpha(theme.palette.primary.main, 0.12)}`,
-          },
+          py: '3.5px',
+          pl: '4px',
+          pr: '8px',
+          border: '1px solid transparent',
+          borderRadius: '12px',
+          bgcolor: 'chat.incoming',
           '& > .MuiIconButton-root': { width: 30, height: 36, minHeight: 36, flexShrink: 0, borderRadius: '6px' },
           '& > .MuiIconButton-root .MuiSvgIcon-root': { fontSize: 20 },
+          '& > .MuiIconButton-root.chat-send': { width: 42, height: 28, minHeight: 28, mb: '4px', borderRadius: '14px' },
+          '& > .chat-send .MuiSvgIcon-root': { fontSize: 17 },
         }}
       >
         {!isTouch ? (
@@ -1051,6 +1070,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
             sx: {
               alignItems: 'center',
               minHeight: 36,
+              fontSize: chatTextSize,
               '& textarea': {
                 paddingTop: '0 !important',
                 paddingBottom: '0 !important',
@@ -1076,11 +1096,11 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
             '& .MuiInputBase-input': {
               color: 'text.primary',
               WebkitTextFillColor: theme.palette.text.primary,
-              caretColor: theme.palette.text.primary,
+              caretColor: theme.palette.primary.main,
             },
             '& .MuiInputBase-input::placeholder': {
-              color: 'text.secondary',
-              WebkitTextFillColor: theme.palette.text.secondary,
+              color: 'chat.faint',
+              WebkitTextFillColor: theme.palette.chat?.faint,
               opacity: 1,
             },
           }}
@@ -1101,7 +1121,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
                   bgcolor: 'background.paper',
                   width: `${EMOJI_PICKER_WIDTH}px`,
                   maxWidth: `${EMOJI_PICKER_WIDTH}px`,
-                  borderRadius: '8px',
+                  ...composerPopupSx,
                   '& .EmojiPickerReact': {
                     '--epr-horizontal-padding': '8px',
                     '--epr-header-padding': '8px var(--epr-horizontal-padding)',
@@ -1225,9 +1245,9 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
               sx={{
                 width: 'fit-content',
                 maxWidth: 'calc(100vw - 32px)',
-                mb: 1,
-                px: 0.5,
-                py: 0.5,
+                mb: 2,
+                p: 0.5,
+                ...composerPopupSx,
               }}
             >
               <Stack spacing={0.25}>
@@ -1243,16 +1263,17 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
                     sx={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 0.75,
-                      px: 1,
-                      py: 0.5,
-                      borderRadius: 1,
+                      gap: 1.25,
+                      height: 34,
+                      pl: 1,
+                      pr: 1.5,
+                      borderRadius: '8px',
                       cursor: 'pointer',
-                      bgcolor: idx === mentionSelectedIndex ? 'action.selected' : 'transparent',
+                      bgcolor: idx === mentionSelectedIndex ? 'chat.incoming' : 'transparent',
                     }}
                   >
-                    <Avatar src={p.avatarUrl} sx={{ width: 22, height: 22 }} />
-                    <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
+                    <Avatar src={p.avatarUrl} sx={{ width: 24, height: 24, borderRadius: '6px' }} />
+                    <Typography variant="body2" sx={{ whiteSpace: 'nowrap', fontSize: chatTextSize }}>
                       {p.displayName}
                     </Typography>
                   </BoxAny>
@@ -1273,23 +1294,37 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
               sx={{
                 width: 'fit-content',
                 maxWidth: 'calc(100vw - 32px)',
-                mb: 1,
-                px: 1,
-                py: 0.75,
+                mb: 2,
+                p: 0.5,
+                ...composerPopupSx,
               }}
             >
-              <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+              <Stack>
                 {commandSuggestions.map((c, idx) => (
-                  <Chip
+                  <BoxAny
                     key={c.id}
-                    size="small"
-                    label={c.id}
-                    color={idx === commandSelectedIndex ? 'primary' : 'default'}
-                    variant={idx === commandSelectedIndex ? 'filled' : 'outlined'}
                     onMouseEnter={() => setCommandSelectedIndex(idx)}
                     onClick={() => applyCommandDraftText(c.id)}
-                    sx={{ fontFamily: 'monospace' }}
-                  />
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1.25,
+                      minHeight: 34,
+                      pl: 1,
+                      pr: 1.5,
+                      py: 0.25,
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                      fontSize: '0.78125rem',
+                      color: idx === commandSelectedIndex ? 'text.primary' : 'text.secondary',
+                      bgcolor: idx === commandSelectedIndex ? 'chat.incoming' : 'transparent',
+                    }}
+                  >
+                    <BoxAny component="code" sx={{ width: 34, flexShrink: 0, fontFamily: 'monospace', color: 'chat.mention' }}>
+                      {c.id}
+                    </BoxAny>
+                    {c.description}
+                  </BoxAny>
                 ))}
               </Stack>
             </Paper>
@@ -1297,8 +1332,8 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
         ) : null}
         {isTouch && !showSendOnTouch ? micButton : (
         <IconButton
+          className="chat-send"
           size="small"
-          color="primary"
           onClick={async () => {
             const raw = messageText;
             if (!raw.trim()) return;
@@ -1309,11 +1344,9 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
           }}
           disabled={!messageText.trim() || sending || uploading || isRecordingVoice}
           sx={{
-            p: 0.5,
-            bgcolor: 'primary.main',
-            color: 'primary.contrastText',
-            '&:hover': { bgcolor: 'primary.dark' },
-            '&.Mui-disabled': { bgcolor: 'transparent', color: 'action.disabled' },
+            p: 0,
+            '&, &:hover': { background: theme.palette.chat?.accent, color: 'chat.onAccent' },
+            '&.Mui-disabled': { background: theme.palette.chat?.pill, color: 'chat.faint' },
           }}
         >
           <SendIcon />
@@ -1609,6 +1642,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
     };
 
     dispatch(addMessage(infoMessage as any));
+  };
+
+  const switchChatMode = (mode: ChatMode) => {
+    if (!activeChat) return;
+    setChatMode(activeChat.id, mode);
+    window.localStorage.setItem(`kankan.chat.mode:${activeChat.id}`, mode);
+    signalRService.setMode(activeChat.id, mode).catch(() => {});
+    addLocalInfoMessage(t(mode === 'agent' ? 'chat.command.modeAgent' : 'chat.command.modeChat'));
   };
 
   const runChatCommand = async (rawInput: string) => {
@@ -1913,13 +1954,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
           addLocalInfoMessage(t('chat.command.usage.e'));
           return;
         }
-        const newMode = subCmd as 'chat' | 'agent';
-        if (activeChat?.id) {
-          setChatMode(activeChat.id, newMode);
-          window.localStorage.setItem(`kankan.chat.mode:${activeChat.id}`, newMode);
-          signalRService.setMode(activeChat.id, newMode).catch(() => {});
-        }
-        addLocalInfoMessage(t(newMode === 'agent' ? 'chat.command.modeAgent' : 'chat.command.modeChat'));
+        switchChatMode(subCmd);
         return;
       }
 
@@ -2767,7 +2802,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          bgcolor: 'background.default',
+          bgcolor: 'background.paper',
           ...sx,
         }}
       >
@@ -2786,7 +2821,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
       sx={{
         display: 'flex',
         flexDirection: 'column',
-        bgcolor: 'background.default',
+        bgcolor: 'background.paper',
         minHeight: 0,
         position: 'relative',
         ...(isRoom2D
@@ -2803,9 +2838,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
         position="static"
         color="default"
         elevation={0}
-        sx={{ bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider', boxShadow: 'none', borderRadius: 0 }}
+        sx={{ bgcolor: 'background.paper', border: 0, boxShadow: 'none', borderRadius: 0 }}
       >
-        <Toolbar sx={{ minHeight: { xs: 48, sm: 48 }, py: 0, pl: { xs: 1, sm: 2 }, pr: { xs: 0.75, sm: 1.5 } }}>
+        <Toolbar sx={{ minHeight: { xs: 49, sm: 49 }, py: 0, pl: { xs: 1, sm: onBack ? 1 : 2.5 }, pr: { xs: 0.75, sm: 1.5 } }}>
           {onToggleSidebar && (
             <IconButton edge="start" onClick={onToggleSidebar} sx={{ mr: 1 }}>
               <MenuIcon />
@@ -2819,7 +2854,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
           {isGroup ? (
             <GroupAvatar
               size={32}
-              sx={{ mr: 1.25 }}
+              sx={{ mr: 1.25, borderRadius: '8px' }}
               members={(() => {
                 const others = getOtherRealParticipants(activeChat, user?.id);
                 const source = others.length > 0 ? others : getRealParticipants(activeChat.participants);
@@ -2834,7 +2869,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
             <UserAvatar
               src={otherLiveAvatarUrl || displayParticipant?.avatarUrl || activeChat.avatar}
               gender={displayParticipant?.gender}
-              sx={{ width: 32, height: 32, mr: 1.25 }}
+              sx={{ width: 32, height: 32, mr: 1.25, borderRadius: '8px' }}
               fallbackText={localizedDisplayParticipantName || activeChatTitle || activeChat.name}
               variant="rounded"
               previewMode={isHoverCapable ? 'hover' : 'tap'}
@@ -2842,10 +2877,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
             />
           )}
           <BoxAny sx={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden' }}>
-            <Typography variant="subtitle1" fontWeight={500} noWrap sx={{ fontSize: '0.875rem', lineHeight: 1.3 }}>
+            <Typography variant="subtitle1" fontWeight={500} noWrap sx={{ fontSize: '0.90625rem', lineHeight: '20px' }}>
               {activeChatTitle || activeChat.name}
             </Typography>
-            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', fontSize: '0.6875rem', lineHeight: 1.25 }}>
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', fontSize: chatSmallTextSize, lineHeight: '16px' }}>
               {chatTypingUsers.length > 0
                 ? `${chatTypingUsers.map((u) => u.userName).join(', ')} ${t('chat.typing')}`
                 : displayParticipant?.isOnline && displayParticipant.userId !== WA_USER_ID
@@ -2881,26 +2916,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
               '& .MuiIconButton-root .MuiSvgIcon-root': { fontSize: 20 },
             }}
           >
-            {/* Agent mode indicator */}
             {displayParticipant?.userId === WA_USER_ID && (
-              <Chip
-                label={chatMode === 'agent' ? t('chat.modeAgent') : t('chat.modeChat')}
-                size="small"
-                color={chatMode === 'agent' ? 'primary' : 'default'}
-                variant={chatMode === 'agent' ? 'filled' : 'outlined'}
-                sx={{
-                  height: 28,
-                  borderRadius: '4px',
-                  border: '1px solid',
-                  borderColor: chatMode === 'agent' ? 'primary.dark' : 'divider',
-                  backgroundColor: chatMode === 'agent' ? 'primary.main' : 'background.paper',
-                  color: chatMode === 'agent' ? 'primary.contrastText' : 'text.primary',
-                  fontSize: '0.75rem',
-                  fontFamily: 'inherit',
-                  fontWeight: 700,
-                  '& .MuiChip-label': { px: 1.1 },
-                }}
-              />
+              <Tooltip title={t(chatMode === 'agent' ? 'chat.switchToChat' : 'chat.switchToAgent')}>
+                <IconButton
+                  size="small"
+                  onClick={() => switchChatMode(chatMode === 'agent' ? 'chat' : 'agent')}
+                  color={chatMode === 'agent' ? 'primary' : 'default'}
+                >
+                  {chatMode === 'agent' ? <HardwareIcon /> : <CampaignIcon />}
+                </IconButton>
+              </Tooltip>
             )}
             {activeChat.chatType === 'group' && user?.id && activeChat.adminIds?.includes(user.id) && (
               <IconButton edge="end" onClick={handleRenameGroup} title={t('chat.renameTitle')}>
@@ -2988,7 +3013,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
           pt: 0.75,
           pb: 1,
           px: { xs: 1, sm: 2 },
-          bgcolor: 'background.default',
+          bgcolor: 'background.paper',
           ...(isRoom3D
             ? {
                 position: 'absolute',
@@ -3004,16 +3029,18 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
                   borderColor: 'rgba(255, 255, 255, 0.6)',
                   backdropFilter: 'blur(8px)',
                   boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
+                  ...sceneComposerTextSx,
                 },
               }
             : isRoom4D && !isGroup
-              ? { bgcolor: '#fbf9f4' }
+              ? { bgcolor: '#fbf9f4', '& .kankan-composer': { bgcolor: 'background.paper', borderColor: 'divider' } }
               : isRoom2D
                 ? {
                     bgcolor: 'transparent',
                     '& .kankan-composer': {
                       bgcolor: 'rgba(251, 243, 227, 0.96)',
                       borderColor: 'rgba(105, 78, 46, 0.45)',
+                      ...sceneComposerTextSx,
                     },
                   }
                 : null),

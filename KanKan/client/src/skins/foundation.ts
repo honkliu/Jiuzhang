@@ -11,7 +11,7 @@ const APP_FONT_STACK = [
   'sans-serif',
 ].join(',');
 
-export const createSkinFoundation = (theme: Theme): ThemeOptions => {
+export const createSkinFoundation = (theme: Theme, fontStack = APP_FONT_STACK): ThemeOptions => {
   const primary = theme.palette.primary.main;
   const surface = theme.palette.background.paper;
   const canvas = theme.palette.background.default;
@@ -91,26 +91,26 @@ export const createSkinFoundation = (theme: Theme): ThemeOptions => {
       action: { hover, selected, focus: pressed },
     },
     typography: {
-      fontFamily: APP_FONT_STACK,
+      fontFamily: fontStack,
       fontSize: 14,
-      h1: { fontFamily: APP_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h2: { fontFamily: APP_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h3: { fontFamily: APP_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h4: { fontFamily: APP_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h5: { fontFamily: APP_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h6: { fontFamily: APP_FONT_STACK, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
-      subtitle1: { fontFamily: APP_FONT_STACK, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
-      subtitle2: { fontFamily: APP_FONT_STACK, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
-      body1: { fontFamily: APP_FONT_STACK, fontSize: '0.9375rem', lineHeight: 1.65 },
-      body2: { fontFamily: APP_FONT_STACK, fontSize: '0.875rem', lineHeight: 1.6 },
-      caption: { fontFamily: APP_FONT_STACK, fontSize: '0.75rem', lineHeight: 1.5 },
-      button: { fontFamily: APP_FONT_STACK, fontWeight: 500, fontSize: '0.875rem', letterSpacing: 0, textTransform: 'none' },
-      overline: { fontFamily: APP_FONT_STACK, letterSpacing: 0 },
+      h1: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h2: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h3: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h4: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h5: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h6: { fontFamily: fontStack, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
+      subtitle1: { fontFamily: fontStack, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
+      subtitle2: { fontFamily: fontStack, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
+      body1: { fontFamily: fontStack, fontSize: '0.9375rem', lineHeight: 1.65 },
+      body2: { fontFamily: fontStack, fontSize: '0.875rem', lineHeight: 1.6 },
+      caption: { fontFamily: fontStack, fontSize: '0.75rem', lineHeight: 1.5 },
+      button: { fontFamily: fontStack, fontWeight: 500, fontSize: '0.875rem', letterSpacing: 0, textTransform: 'none' },
+      overline: { fontFamily: fontStack, letterSpacing: 0 },
     },
     components: {
       MuiCssBaseline: {
         styleOverrides: {
-          body: { background: canvas, color: text, fontFamily: APP_FONT_STACK },
+          body: { background: canvas, color: text, fontFamily: fontStack },
           // Tiptap uses native controls and body portals, not MUI component overrides.
           // Specificity also overrides its independent .dark / data-style palette rules.
           ':root body .tiptap-button, :root body .tiptap-button[data-style]': {

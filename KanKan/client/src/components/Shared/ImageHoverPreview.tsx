@@ -1,6 +1,7 @@
 import React from 'react';
-import { Box, Button, Popover, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, Popover, useMediaQuery, useTheme, type PopoverActions } from '@mui/material';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import { LiveTheme } from '@/skins/StaticTheme';
 
 export interface ImageHoverPreviewProps {
   src?: string | null;
@@ -82,6 +83,8 @@ export const ImageHoverPreview: React.FC<ImageHoverPreviewProps> = ({
 
   const [anchorEl, setAnchorEl] = React.useState<HTMLElement | null>(null);
   const [isPreviewHover, setIsPreviewHover] = React.useState(false);
+  // Created on first use: every avatar has a preview, and hidden ones would all re-render with the page.
+  const [isMounted, setIsMounted] = React.useState(false);
   const [openInputMode, setOpenInputMode] = React.useState<PreviewInputMode>(null);
   const isPreviewHoverRef = React.useRef(false);
   const closeTimerRef = React.useRef<number | null>(null);
@@ -91,6 +94,7 @@ export const ImageHoverPreview: React.FC<ImageHoverPreviewProps> = ({
   const suppressTapOpenRef = React.useRef(false);
   const suppressNextClickRef = React.useRef(false);
   const popoverPaperRef = React.useRef<HTMLDivElement | null>(null);
+  const popoverActionsRef = React.useRef<PopoverActions | null>(null);
   const popoverId = React.useId();
 
   const viewportWidth = window.innerWidth;
@@ -122,6 +126,7 @@ export const ImageHoverPreview: React.FC<ImageHoverPreviewProps> = ({
       closeTimerRef.current = null;
     }
     const currentTarget = event.currentTarget as HTMLElement;
+    setIsMounted(true);
     openTimerRef.current = window.setTimeout(() => {
       closeOtherPreviews(popoverId);
       setAnchorEl(currentTarget);
@@ -264,6 +269,7 @@ export const ImageHoverPreview: React.FC<ImageHoverPreviewProps> = ({
 
   const open = Boolean(anchorEl && src) || (interactive && isPreviewHover);
   const id = open ? popoverId : undefined;
+  if (open && !isMounted) setIsMounted(true);
 
   const shouldCloseOnTriggerClick = closeOnClickWhenOpen || closeOnTriggerClickWhenOpen;
   const canOpenWithHybridPointer = isTouchDevice && (openOnHover || openOnLongPress || openOnTap);
@@ -385,8 +391,10 @@ export const ImageHoverPreview: React.FC<ImageHoverPreviewProps> = ({
         onTouchEnd: isTouchDevice && (openOnLongPress || openOnDoubleClick || openOnTap) ? handleTouchEnd : undefined,
         'aria-describedby': id,
       })}
+      {isMounted && (
       <Popover
         id={id}
+        action={popoverActionsRef}
         open={open}
         anchorEl={anchorEl}
         onClose={() => closePreview(true)}
@@ -464,6 +472,7 @@ export const ImageHoverPreview: React.FC<ImageHoverPreviewProps> = ({
               component="img"
               src={src || undefined}
               alt={alt || 'Image preview'}
+              onLoad={() => popoverActionsRef.current?.updatePosition()}
               onContextMenu={(event: React.MouseEvent<HTMLImageElement>) => {
                 event.preventDefault();
               }}
@@ -481,6 +490,7 @@ export const ImageHoverPreview: React.FC<ImageHoverPreviewProps> = ({
               }}
             />
             {onPreviewAction && (
+              <LiveTheme>
               <Button
                 size="small"
                 variant="contained"
@@ -503,10 +513,12 @@ export const ImageHoverPreview: React.FC<ImageHoverPreviewProps> = ({
               >
                 {previewActionLabel || 'Edit'}
               </Button>
+              </LiveTheme>
             )}
           </Box>
         </Box>
       </Popover>
+      )}
     </>
   );
 };

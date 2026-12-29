@@ -1,9 +1,11 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, IconButton, Paper, Tooltip, Typography } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
 import { useLanguage } from '@/i18n/LanguageContext';
 import type { Message } from '@/services/chat.service';
+import { StaticTheme } from '@/skins/StaticTheme';
 import { MessageBubble } from './MessageBubble';
+import { messageTheme } from './chatTheme';
 
 // Work around TS2590 ("union type too complex") from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
@@ -42,6 +44,7 @@ export const MessageHistory: React.FC<{
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const restoreScrollRef = useRef<{ height: number; top: number } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const imageGallery = useMemo(() => imageGroups?.map((group) => group.sourceUrl), [imageGroups]);
 
   useLayoutEffect(() => {
     const container = scrollRef.current;
@@ -110,7 +113,7 @@ export const MessageHistory: React.FC<{
           <Typography sx={{ py: 3, textAlign: 'center', color: 'text.secondary', fontSize: 12 }}>
             {t('chat.noMessagesShort')}
           </Typography>
-        ) : messages.map((message, index) => {
+        ) : <StaticTheme theme={messageTheme}>{messages.map((message, index) => {
           const previousMessage = index > 0 ? messages[index - 1] : null;
           const imageUrl = getMessageImageUrl(message);
           const messageDate = new Date(message.timestamp);
@@ -143,13 +146,13 @@ export const MessageHistory: React.FC<{
               timeSeparator={timeSeparator}
               mentionableNames={mentionableNames}
               onGenerateFromText={onGenerateFromText}
-              imageGallery={imageGroups?.map((group) => group.sourceUrl)}
+              imageGallery={imageGallery}
               imageIndex={imageUrl ? imageGroupIndexByUrl?.[imageUrl] : undefined}
               imageGroups={imageGroups}
               imageGroupIndex={imageUrl ? imageGroupIndexByUrl?.[imageUrl] : undefined}
             />
           );
-        })}
+        })}</StaticTheme>}
       </BoxAny>
     </Paper>
   );

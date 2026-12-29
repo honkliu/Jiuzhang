@@ -1,9 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { Box, Typography, Paper, useMediaQuery, useTheme } from '@mui/material';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { FiberManualRecord as FiberManualRecordIcon } from '@mui/icons-material';
 import { Message } from '@/services/chat.service';
@@ -14,8 +10,10 @@ import { useSettings } from '@/settings/SettingsContext';
 import { VoiceMessageBubble } from '@/components/Chat/VoiceMessageBubble';
 import { SelectedTextMenu } from '@/components/Shared/SelectedTextMenu';
 import { MediaReferenceBadge } from '@/components/Shared/MediaReferenceBadge';
-import { mermaidComponents, remarkMermaid } from '@/components/Shared/MermaidDiagram';
+import { renderChatMarkdown } from '@/components/Shared/chatMarkdown';
+import { LiveTheme } from '@/skins/StaticTheme';
 import { findCodeFences, mapOutsideCodeFences } from '@/utils/codeFences';
+import { chatSmallTextSize, chatTextSize } from './chatTheme';
 
 // Work around TS2590 ("union type too complex") from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
@@ -29,26 +27,6 @@ const withChatImageCacheBust = (url: string) => {
   return `${url}${url.includes('?') ? '&' : '?'}v=${chatImageCacheBust}`;
 };
 
-const restorePipesInMath = () => {
-  return (tree: any) => {
-    const walk = (node: any) => {
-      if (!node) return;
-      if (node.type === 'inlineMath' || node.type === 'math') {
-        if (typeof node.value === 'string') {
-          node.value = node.value.replace(/\\\|/g, '|');
-        }
-      }
-      if (Array.isArray(node.children)) {
-        node.children.forEach(walk);
-      }
-    };
-
-    walk(tree);
-  };
-};
-
-const remarkPlugins = [remarkMath, remarkGfm, restorePipesInMath, remarkMermaid];
-const rehypePlugins = [rehypeKatex];
 const redTagPattern = /\[red\]([\s\S]*?)\[\/red\]/gi;
 
 /**
@@ -225,11 +203,7 @@ const renderMarkdownFragment = (key: string, text: string, sx?: Record<string, u
       sx={{ whiteSpace: 'break-spaces', '& p': { margin: 0, display: 'inline' }, ...(sx || {}) }}
     >
       {leadingWhitespace ? preserveBoundaryWhitespace(leadingWhitespace) : null}
-      {coreText ? (
-        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mermaidComponents}>
-          {mapOutsideCodeFences(coreText, escapePipesInMathForGfm)}
-        </ReactMarkdown>
-      ) : null}
+      {coreText ? renderChatMarkdown(mapOutsideCodeFences(coreText, escapePipesInMathForGfm)) : null}
       {trailingWhitespace ? preserveBoundaryWhitespace(trailingWhitespace) : null}
     </BoxAny>
   );
@@ -238,11 +212,7 @@ const renderMarkdownFragment = (key: string, text: string, sx?: Record<string, u
 const renderMarkdownWithRedTags = (input: string) => {
   const matches = Array.from(input.matchAll(redTagPattern));
   if (matches.length === 0) {
-    return (
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mermaidComponents}>
-        {mapOutsideCodeFences(input, escapePipesInMathForGfm)}
-      </ReactMarkdown>
-    );
+    return renderChatMarkdown(mapOutsideCodeFences(input, escapePipesInMathForGfm));
   }
 
   const nodes: React.ReactNode[] = [];
@@ -290,15 +260,15 @@ const plainTextSx = {
   minWidth: 0,
   maxWidth: '100%',
   overflowWrap: 'anywhere' as const,
-  fontSize: { xs: '0.9375rem', sm: '0.875rem' },
-  lineHeight: 1.45,
+  fontSize: chatTextSize,
+  lineHeight: 1.5,
   '& .katex-display': { margin: '0.5em 0', overflowX: 'auto', overflowY: 'hidden' },
   '& .katex': { fontSize: '1.1em' },
   '& table': { display: 'block', width: '100%', maxWidth: '100%', overflowX: 'auto', borderCollapse: 'collapse', margin: '8px 0' },
-  '& th, & td': { border: '1px solid rgba(0,0,0,0.1)', padding: '4px 8px', textAlign: 'left' },
-  '& th': { backgroundColor: 'rgba(0,0,0,0.03)', fontWeight: 600 },
-  '& code': { backgroundColor: 'rgba(0,0,0,0.05)', padding: '2px 4px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '0.9em' },
-  '& pre': { backgroundColor: 'rgba(0,0,0,0.05)', padding: '8px 12px', borderRadius: '4px', overflowX: 'auto', margin: '8px 0' },
+  '& th, & td': { border: '1px solid var(--chat-cell, rgba(0,0,0,0.1))', padding: '4px 8px', textAlign: 'left' },
+  '& th': { backgroundColor: 'var(--chat-table-head, rgba(0,0,0,0.03))', fontWeight: 600 },
+  '& code': { backgroundColor: 'var(--chat-code, rgba(0,0,0,0.05))', padding: '2px 4px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '0.9em' },
+  '& pre': { backgroundColor: 'var(--chat-code, rgba(0,0,0,0.05))', padding: '8px 12px', borderRadius: '4px', overflowX: 'auto', margin: '8px 0' },
   '& pre code': { padding: 0, backgroundColor: 'transparent' },
 };
 
@@ -307,8 +277,8 @@ const markdownSx = {
   minWidth: 0,
   maxWidth: '100%',
   overflowWrap: 'anywhere' as const,
-  fontSize: { xs: '0.9375rem', sm: '0.875rem' },
-  lineHeight: 1.45,
+  fontSize: chatTextSize,
+  lineHeight: 1.5,
   '& .katex-display': { margin: '0.5em 0', overflowX: 'auto', overflowY: 'hidden' },
   '& .katex': { fontSize: '1.1em' },
   '& p': { margin: '0.4em 0' },
@@ -321,14 +291,14 @@ const markdownSx = {
   '& ul, & ol': { paddingLeft: '1.5em', margin: '0.3em 0' },
   '& li': { margin: '0.15em 0' },
   '& li > p': { margin: 0, display: 'inline' },
-  '& blockquote': { margin: '0.4em 0', paddingLeft: '0.75em', borderLeft: '3px solid rgba(0,0,0,0.15)', color: 'inherit' },
+  '& blockquote': { margin: '0.4em 0', paddingLeft: '0.75em', borderLeft: '3px solid var(--chat-cell, rgba(0,0,0,0.15))', color: 'inherit' },
   '& table': { display: 'block', width: '100%', maxWidth: '100%', overflowX: 'auto', borderCollapse: 'collapse', margin: '0.5em 0' },
-  '& th, & td': { border: '1px solid rgba(0,0,0,0.1)', padding: '4px 8px', textAlign: 'left' },
-  '& th': { backgroundColor: 'rgba(0,0,0,0.03)', fontWeight: 600 },
-  '& code': { backgroundColor: 'rgba(0,0,0,0.05)', padding: '2px 4px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '0.9em' },
-  '& pre': { backgroundColor: 'rgba(0,0,0,0.05)', padding: '8px 12px', borderRadius: '4px', overflowX: 'auto', margin: '0.5em 0' },
+  '& th, & td': { border: '1px solid var(--chat-cell, rgba(0,0,0,0.1))', padding: '4px 8px', textAlign: 'left' },
+  '& th': { backgroundColor: 'var(--chat-table-head, rgba(0,0,0,0.03))', fontWeight: 600 },
+  '& code': { backgroundColor: 'var(--chat-code, rgba(0,0,0,0.05))', padding: '2px 4px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '0.9em' },
+  '& pre': { backgroundColor: 'var(--chat-code, rgba(0,0,0,0.05))', padding: '8px 12px', borderRadius: '4px', overflowX: 'auto', margin: '0.5em 0' },
   '& pre code': { padding: 0, backgroundColor: 'transparent' },
-  '& hr': { border: 'none', borderTop: '1px solid rgba(0,0,0,0.1)', margin: '0.5em 0' },
+  '& hr': { border: 'none', borderTop: '1px solid var(--chat-cell, rgba(0,0,0,0.1))', margin: '0.5em 0' },
 };
 
 const compactContentSx = {
@@ -442,7 +412,7 @@ const renderTextWithMentions = (text: string, names: string[] | undefined): Reac
           );
         }
         nodes.push(
-          <BoxAny key={`men-${i}`} component="span" sx={mentionStyleSx}>
+          <BoxAny key={`men-${i}`} component="span" className="chat-mention" sx={mentionStyleSx}>
             @{hit.name}
           </BoxAny>
         );
@@ -471,16 +441,18 @@ export const ChatMessageContent: React.FC<{
   dense?: boolean;
 }> = ({ text, mentionableNames, compact = false, dense = false }) => {
   const isMd = hasMarkdownSyntax(text);
-  const hasMention = mentionableNames && mentionableNames.length > 0 && text.includes('@');
+  // Parsing Markdown and math is slow; only do it again when the text changes.
+  const content = useMemo(
+    () => (text.includes('@') ? renderTextWithMentions(text, mentionableNames) : renderMarkdownWithRedTags(text)),
+    [text, mentionableNames],
+  );
   return (
     <BoxAny sx={{
       ...(isMd ? markdownSx : plainTextSx),
       ...(dense ? denseContentSx : {}),
       ...(compact ? compactContentSx : {}),
     }}>
-      {hasMention
-        ? renderTextWithMentions(text, mentionableNames)
-        : renderMarkdownWithRedTags(text)}
+      {content}
     </BoxAny>
   );
 };
@@ -489,6 +461,8 @@ interface MessageBubbleProps {
   message: Message;
   isOwn: boolean;
   showAvatar: boolean;
+  /** Keeps the name under the avatar clear when someone else's avatar comes right below it. */
+  reserveName?: boolean;
   layout?: 'chat' | 'history';
   timeSeparator?: string | null;
   imageGallery?: string[];
@@ -505,6 +479,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
   message,
   isOwn,
   showAvatar,
+  reserveName = false,
   layout = 'chat',
   timeSeparator,
   imageGallery,
@@ -521,10 +496,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
   const { t } = useLanguage();
   const { formatTime: formatTimeWithZone } = useSettings();
   const isHistoryLayout = layout === 'history';
+  const chatPalette = isHistoryLayout ? undefined : theme.palette.chat;
   const isAgent = message.senderId === 'user_ai_wa';
   const isDraft = message.id.startsWith('draft_');
   const [displayText, setDisplayText] = useState(message.text || '');
-  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  // null until first opened, so messages do not each carry a hidden image viewer.
+  const [isLightboxOpen, setIsLightboxOpen] = useState<boolean | null>(null);
   const animRef = useRef<number | null>(null);
   const lastTextRef = useRef(message.text || '');
 
@@ -618,9 +595,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
           sx={{
             display: 'block',
             textAlign: 'center',
-            // WeChat style: plain light-grey text, no chip.
-            color: '#a8a8a8',
-            fontSize: isHistoryLayout ? '0.61875rem' : '0.6875rem',
+            // Plain light-grey text, no chip.
+            color: isHistoryLayout ? '#a8a8a8' : 'chat.faint',
+            fontSize: isHistoryLayout ? '0.61875rem' : chatSmallTextSize,
             lineHeight: 1.4,
             mb: 0.75,
             mx: 'auto',
@@ -641,6 +618,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
           // hanging under the previous sender's avatar.
           mt: showAvatar ? (isHistoryLayout ? 1.35 : 2) : 0,
           mb: isHistoryLayout ? 0.675 : 0.75,
+          minHeight: reserveName ? 42 : undefined,
           width: '100%',
           mx: 0,
         }}
@@ -682,7 +660,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
               variant="rounded"
               previewMode={isHoverCapable ? 'hover' : 'tap'}
               closePreviewOnClick
-              sx={{ width: 40, height: 40, mx: 'auto', borderRadius: 1 }}
+              sx={{ width: 40, height: 40, mx: 'auto', borderRadius: '8px' }}
             />
           )}
           {showAvatar && (
@@ -712,32 +690,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
             overflow: message.messageType === 'image' ? 'hidden' : 'visible',
           bgcolor: message.messageType === 'image'
             ? 'transparent'
-            : (isOwn ? '#95ec69' : (isHistoryLayout ? 'action.selected' : 'background.paper')),
-          color: isOwn ? 'rgba(0, 0, 0, 0.87)' : 'text.primary',
-          borderRadius: '4px',
+            : (isHistoryLayout ? (isOwn ? '#95ec69' : 'action.selected') : (isOwn ? 'chat.own' : 'chat.incoming')),
+          color: isOwn ? (isHistoryLayout ? 'rgba(0, 0, 0, 0.87)' : 'chat.ownText') : 'text.primary',
+          borderRadius: isHistoryLayout ? '4px' : '10px',
           ml: isHistoryLayout ? 0 : (isOwn ? 'auto' : 0),
-          // WeChat style: flat bubbles, no outline or shadow.
           border: 'none',
           boxShadow: 'none',
-          // Only the first bubble of a sender group points at the avatar.
-          ...(!isHistoryLayout && message.messageType !== 'image' && showAvatar ? {
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: '12px',
-              width: 0,
-              height: 0,
-              borderStyle: 'solid',
-              ...(isOwn ? {
-                right: '-5px',
-                borderWidth: '5px 0 5px 5px',
-                borderColor: 'transparent transparent transparent #95ec69',
-              } : {
-                left: '-5px',
-                borderWidth: '5px 5px 5px 0',
-                borderColor: `transparent ${theme.palette.background.paper} transparent transparent`,
-              }),
-            },
+          ...(chatPalette ? {
+            '--chat-cell': chatPalette.cell,
+            '--chat-table-head': chatPalette.tableHead,
+            '--chat-code': chatPalette.code,
+            '& .chat-mention': { color: chatPalette.mention, textDecoration: 'none' },
           } : {}),
         }}
       >
@@ -780,9 +743,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
                   event.preventDefault();
                 }}
                 sx={{
-                  maxWidth: '100%',
+                  maxWidth: isHistoryLayout ? '100%' : { xs: 'min(100%, 240px)', sm: 'min(100%, 320px)' },
                   maxHeight: isHistoryLayout ? 270 : 300,
-                  borderRadius: '4px',
+                  borderRadius: isHistoryLayout ? '4px' : '10px',
                   WebkitTouchCallout: 'none',
                   WebkitUserSelect: 'none',
                   userSelect: 'none',
@@ -835,7 +798,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
         )}
       </Paper>
     </BoxAny>
-        {message.messageType === 'image' && imageUrl ? (
+        {message.messageType === 'image' && imageUrl && isLightboxOpen !== null ? (
+          <LiveTheme>
           <ImageLightbox
             images={imageGallery && imageGallery.length > 0 ? imageGallery : [imageUrl]}
             initialIndex={
@@ -848,6 +812,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
             open={isLightboxOpen}
             onClose={() => setIsLightboxOpen(false)}
           />
+          </LiveTheme>
         ) : null}
     </>
   );

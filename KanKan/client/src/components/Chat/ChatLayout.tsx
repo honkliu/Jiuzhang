@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Box, IconButton, useMediaQuery, useTheme } from '@mui/material';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Box, GlobalStyles, IconButton, ThemeProvider, useMediaQuery, useTheme } from '@mui/material';
 import { KeyboardDoubleArrowRight as KeyboardDoubleArrowRightIcon } from '@mui/icons-material';
 import { useDispatch, useSelector } from 'react-redux';
 import { ChatSidebar } from './ChatSidebar';
 import { ChatWindow } from './ChatWindow';
 import { NewChatDialog } from './NewChatDialog';
+import { createChatTheme, messageColorVariables } from './chatTheme';
+import { useSkin } from '@/skins/SkinContext';
 import { signalRService } from '@/services/signalr.service';
 import { isBackgroundDraft, receiveBackgroundDraft } from './ChatRoom4D';
 import { RootState, AppDispatch } from '@/store';
@@ -52,10 +54,13 @@ function writeSavedActiveChatId(activeChatId: string | null) {
 
 export const ChatLayout: React.FC = () => {
   const theme = useTheme();
+  const { skin } = useSkin();
+  const chatTheme = useMemo(() => createChatTheme(skin), [skin]);
+  // On :root because the image preview is drawn outside the message list.
+  const messageColorStyles = useMemo(() => ({ ':root': messageColorVariables(chatTheme) }), [chatTheme]);
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   // noSsr: read the real width on the first render so mobile never restores the last chat by mistake.
   const isCompact = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
-  const isCompactHeader = useMediaQuery(theme.breakpoints.down('sm'));
   const dispatch = useDispatch<AppDispatch>();
   const { activeChat, chats } = useSelector((state: RootState) => state.chat);
   const myUserId = useSelector((state: RootState) => state.auth.user?.id);
@@ -314,6 +319,7 @@ export const ChatLayout: React.FC = () => {
   };
 
   const appHeaderHeight = 56;
+  const panelSx = isMobile ? null : { borderRadius: '12px', overflow: 'hidden' };
 
   // iOS Safari keeps 100dvh at full height when the keyboard opens and scrolls the page up instead.
   // On touch devices, size the chat to the visible area above the keyboard and keep the page unscrolled.
@@ -350,6 +356,8 @@ export const ChatLayout: React.FC = () => {
       }}
     >
       <AppHeader onToggleSidebar={() => setShowSidebar((prev) => !prev)} sidebarOpen={showSidebar} />
+      <GlobalStyles styles={messageColorStyles} />
+      <ThemeProvider theme={chatTheme}>
       <BoxAny
         sx={{
           display: 'flex',
@@ -358,7 +366,12 @@ export const ChatLayout: React.FC = () => {
             xs: `calc(${appHeaderHeight}px + env(safe-area-inset-top))`,
             sm: `calc(${appHeaderHeight}px + env(safe-area-inset-top))`,
           },
-          bgcolor: 'background.paper',
+          boxSizing: 'border-box',
+          ...(isMobile ? null : { gap: '8px', p: '8px' }),
+          bgcolor: 'background.default',
+          color: 'text.primary',
+          fontFamily: 'fontFamily',
+          fontWeight: 400,
           overflow: 'hidden',
           minHeight: 0,
         }}
@@ -374,6 +387,7 @@ export const ChatLayout: React.FC = () => {
               flexShrink: 0,
               height: '100%',
               minHeight: 0,
+              ...panelSx,
             }}
           />
         ) : !isCompact ? (
@@ -384,8 +398,7 @@ export const ChatLayout: React.FC = () => {
               flexShrink: 0,
               height: '100%',
               minHeight: 0,
-              borderRight: '1px solid',
-              borderColor: 'divider',
+              ...panelSx,
               bgcolor: 'background.paper',
               display: 'flex',
               alignItems: 'flex-start',
@@ -403,7 +416,7 @@ export const ChatLayout: React.FC = () => {
         {(!isCompact || !showSidebar) && (
           <ChatWindow
             onBack={isCompact ? handleBackToList : undefined}
-            sx={{ flexGrow: 1, minWidth: 0, minHeight: 0, height: '100%' }}
+            sx={{ flexGrow: 1, minWidth: 0, minHeight: 0, height: '100%', ...panelSx }}
           />
         )}
 
@@ -413,6 +426,7 @@ export const ChatLayout: React.FC = () => {
           onClose={() => setNewChatOpen(false)}
         />
       </BoxAny>
+      </ThemeProvider>
     </BoxAny>
   );
 };

@@ -9,7 +9,6 @@ import {
   Badge,
   IconButton,
   InputBase,
-  alpha,
   SxProps,
   Theme,
   useMediaQuery,
@@ -36,6 +35,7 @@ import {
   WA_USER_ID,
 } from '@/utils/chatParticipants';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { chatSmallTextSize, chatTextSize } from './chatTheme';
 
 // Work around TS2590 (“union type too complex”) from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
@@ -45,6 +45,9 @@ const sidebarHeaderActionButtonSx = {
   height: 32,
   minWidth: 32,
   p: 0,
+  borderRadius: '16px',
+  color: 'text.primary',
+  bgcolor: 'chat.pill',
 };
 
 interface ChatSidebarProps {
@@ -160,12 +163,9 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
           display: 'flex',
           alignItems: 'center',
           gap: 1,
-          height: 48,
-          boxSizing: 'content-box',
+          height: 49,
           flexShrink: 0,
           px: 1.5,
-          borderBottom: '1px solid',
-          borderColor: 'divider',
         }}
       >
         <BoxAny
@@ -176,23 +176,23 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
             flex: 1,
             minWidth: 0,
             height: 32,
-            px: 1.25,
+            px: 1.5,
             boxSizing: 'border-box',
-            borderRadius: '6px',
+            borderRadius: '16px',
             border: '1px solid transparent',
-            bgcolor: alpha(theme.palette.text.primary, theme.palette.mode === 'dark' ? 0.08 : 0.05),
-            transition: 'background-color 120ms ease, border-color 120ms ease',
-            '&:focus-within': { bgcolor: 'background.paper', borderColor: 'primary.main' },
+            bgcolor: 'chat.pill',
+            transition: 'border-color 120ms ease',
+            '&:focus-within': { borderColor: 'primary.main' },
           }}
         >
-          <SearchIcon sx={{ fontSize: 18, color: 'text.secondary', flexShrink: 0 }} />
+          <SearchIcon sx={{ fontSize: 18, color: 'chat.faint', flexShrink: 0 }} />
           <InputBase
             fullWidth
             placeholder={t('chat.search')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             inputProps={{ 'aria-label': t('chat.search') }}
-            sx={{ fontSize: '0.8125rem', '& input': { p: 0 } }}
+            sx={{ fontSize: chatTextSize, '& input': { p: 0 }, '& input::placeholder': { color: 'chat.faint', opacity: 1 } }}
           />
         </BoxAny>
         {onCollapse && !isCompact && (
@@ -204,18 +204,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
           onClick={onNewChat}
           title={t('nav.newChat')}
           size="small"
-          sx={{
-            ...sidebarHeaderActionButtonSx,
-            bgcolor: 'action.hover',
-            '&:hover': { bgcolor: 'action.selected' },
-          }}
+          sx={sidebarHeaderActionButtonSx}
         >
           <AddIcon fontSize="small" />
         </IconButton>
       </BoxAny>
 
       {/* Chat List */}
-      <List sx={{ flexGrow: 1, overflow: 'auto', py: 0, borderRight: '1px solid', borderColor: 'divider' }}>
+      <List sx={{ flexGrow: 1, overflow: 'auto', py: '2px' }}>
         {loading && chats.length === 0 ? (
           <BoxAny sx={{ p: 3, textAlign: 'center' }}>
             <Typography color="text.secondary">{t('chat.loading')}</Typography>
@@ -248,31 +244,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
               onClick={handleChatClick(chat)}
               onPointerUp={handleChatPointerUp(chat)}
               sx={{
+                width: 'calc(100% - 8px)',
                 minHeight: 58,
+                mx: '4px',
+                px: 1,
                 py: 0.75,
-                pl: 1.25,
-                borderRadius: 0,
+                borderRadius: '8px',
                 position: 'relative',
-                pr: 1.25,
-                '&::after': {
-                  content: '""',
-                  position: 'absolute',
-                  left: 60,
-                  right: 0,
-                  bottom: 0,
-                  borderBottom: '1px solid',
-                  borderColor: 'divider',
-                },
-                ...(showUnread && activeChat?.id !== chat.id
-                  ? { bgcolor: 'rgba(7, 193, 96, 0.04)' }
-                  : null),
-                '&.Mui-selected': {
-                  backgroundColor: `${theme.palette.primary.main}20 !important`,
-                  boxShadow: `inset 3px 0 0 ${theme.palette.primary.main}`,
-                },
-                '&.Mui-selected:hover': {
-                  backgroundColor: `${theme.palette.primary.main}2b !important`,
-                },
+                '&:hover, &.Mui-selected, &.Mui-selected:hover': { background: theme.palette.chat?.incoming },
                 '& .chatRowActions': {
                   opacity: 0,
                   pointerEvents: 'none',
@@ -308,7 +287,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
                   {isGroup ? (
                     <GroupAvatar
                       size={40}
-                      sx={{ borderRadius: '4px' }}
+                      sx={{ borderRadius: '8px' }}
                       members={(() => {
                         const others = getOtherRealParticipants(chat, meId);
                         const source = others.length > 0 ? others : chat.participants.filter((p) => p.userId !== WA_USER_ID);
@@ -331,8 +310,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
                           sx={{
                             width: 40,
                             height: 40,
-                            borderRadius: '4px',
-                            '& .MuiAvatar-img': { borderRadius: '4px' },
+                            borderRadius: '8px',
+                            '& .MuiAvatar-img': { borderRadius: '8px' },
                           }}
                         />
                       );
@@ -348,7 +327,13 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
                     <Typography
                       variant="subtitle2"
                       noWrap
-                      sx={{ minWidth: 0, flex: 1, fontWeight: showUnread || isActive ? 600 : 500 }}
+                      sx={{
+                        minWidth: 0,
+                        flex: 1,
+                        fontSize: chatTextSize,
+                        fontWeight: 400,
+                        color: isActive ? 'primary.main' : 'text.primary',
+                      }}
                     >
                       {displayChatName}
                     </Typography>
@@ -359,6 +344,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
                           variant="caption"
                           color="text.secondary"
                           sx={{
+                            fontSize: chatSmallTextSize,
                             whiteSpace: 'nowrap',
                             fontVariantNumeric: 'tabular-nums',
                           }}
@@ -376,7 +362,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
                       variant="caption"
                       color="text.secondary"
                       noWrap
-                      sx={{ flex: 1, minWidth: 0 }}
+                      sx={{ flex: 1, minWidth: 0, fontSize: chatSmallTextSize }}
                     >
                       {isGroup ? getGroupParticipantsLine(chat) : null}
                     </Typography>

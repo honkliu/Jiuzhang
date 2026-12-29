@@ -1,7 +1,7 @@
 import { APP_HEADER_OFFSET } from '@/styles/appLayout';
+import { SYSTEM_FONT_STACK } from '@/styles/fonts';
 import { MUSIC_VISIBLE_ROWS } from './musicCatalog';
 
-export const MUSIC_FONT_STACK = '"PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif';
 const MAX_ROW_HEIGHT = 40;
 
 export function musicColors(mode: 'light' | 'dark', compact: boolean) {
@@ -42,7 +42,7 @@ export function musicPageSx(colors: MusicColors, compact: boolean) {
     pb: 'calc(10px + env(safe-area-inset-bottom))',
     bgcolor: colors.page,
     color: colors.text,
-    fontFamily: MUSIC_FONT_STACK,
+    fontFamily: SYSTEM_FONT_STACK,
     fontSize: 13.5,
     lineHeight: '20px',
     '& button': {
@@ -125,7 +125,14 @@ export function musicPageSx(colors: MusicColors, compact: boolean) {
     },
 
     '& .card': { bgcolor: colors.card, borderRadius: '12px', overflow: 'hidden', minHeight: 0 },
-    '& .albums': { position: 'relative', flex: '1 1 0', maxHeight: MUSIC_VISIBLE_ROWS * MAX_ROW_HEIGHT },
+    '& .list': { flex: 1, display: 'flex', flexDirection: 'column' },
+    '& .albums': {
+      position: 'relative',
+      flex: '1 1 0',
+      minHeight: 0,
+      maxHeight: MUSIC_VISIBLE_ROWS * MAX_ROW_HEIGHT,
+      overflow: 'hidden',
+    },
     '& .loading': {
       position: 'absolute',
       top: 0,
