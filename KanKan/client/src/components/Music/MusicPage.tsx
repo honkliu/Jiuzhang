@@ -88,6 +88,25 @@ export const MusicPage: React.FC = () => {
     return () => observer.disconnect();
   }, []);
 
+  // The on-screen keyboard shortens the viewport, which would squash every row. Keep the page at the
+  // height it had when the search box was tapped until the keyboard is gone.
+  const searchRef = React.useRef<HTMLInputElement | null>(null);
+  const [held, setHeld] = React.useState<{ page: number; width: number; height: number } | null>(null);
+  const holdPageHeight = () => {
+    if (!compact || held || !rootRef.current || !window.matchMedia('(pointer: coarse)').matches) return;
+    setHeld({ page: rootRef.current.offsetHeight, width: window.innerWidth, height: window.innerHeight });
+  };
+  React.useEffect(() => {
+    if (!held) return;
+    const releaseWhenKeyboardGone = () => {
+      // The browser's own bar may come back with the keyboard gone, so allow for its height.
+      const slack = document.activeElement === searchRef.current ? 0 : 100;
+      if (window.innerWidth !== held.width || window.innerHeight >= held.height - slack) setHeld(null);
+    };
+    window.addEventListener('resize', releaseWhenKeyboardGone);
+    return () => window.removeEventListener('resize', releaseWhenKeyboardGone);
+  }, [held]);
+
   React.useEffect(() => {
     let active = true;
     musicService.getCatalog()
@@ -314,17 +333,19 @@ export const MusicPage: React.FC = () => {
       <Snackbar open={Boolean(error)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity="error" onClose={() => setError('')}>{error}</Alert>
       </Snackbar>
-      <BoxAny ref={rootRef} sx={pageSx} data-testid="music-page">
+      <BoxAny ref={rootRef} sx={pageSx} style={{ minHeight: held?.page }} data-testid="music-page">
         <div className="layout">
           <div className="browse">
             <div className="tools">
               <div className="pill search">
                 <SearchIcon />
                 <input
+                  ref={searchRef}
                   type="search"
                   value={search}
                   placeholder={t('music.search')}
                   aria-label={t('music.search')}
+                  onFocus={holdPageHeight}
                   onChange={(event) => applyFilters(event.target.value, category)}
                 />
                 {search && (

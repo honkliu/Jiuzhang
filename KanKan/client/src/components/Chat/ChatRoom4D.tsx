@@ -25,15 +25,6 @@ const SCENE_CONTINUITY_MS = 5 * 60 * 1000;
 const MAX_LINES_PROMPT_CHARS = 300;
 /** Longer lines in an ellipse wrap into its corners and look clipped, so only short ones get one. */
 const COMPACT_BUBBLE_MAX_CHARS = 16;
-// How a bubble that overflows its cell adapts, in order: widen to the whole cell, then smaller type.
-const BUBBLE_FIT_STEPS = [
-  { wide: false, scale: 1 },
-  { wide: true, scale: 1 },
-  { wide: true, scale: 0.9 },
-  { wide: true, scale: 0.8 },
-  { wide: true, scale: 0.72 },
-  { wide: true, scale: 0.65 },
-];
 const FONT_LINK_ID = 'kankan-lxgw-wenkai-font';
 const FONT_CSS_URL = 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css';
 const COMIC_FONT = "'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', cursive";
@@ -47,6 +38,8 @@ const TAIL_SPACE_PX = 30;
 const PORTRAIT_FIT_STEPS = [1, 0.82, 0.68, 0.56];
 const MIN_PORTRAIT_PX = 64;
 const MIN_PAIR_PX = 140;
+/** Widest a bubble beside the pair shot may grow when its text does not fit. */
+const PAIR_WIDE_BUBBLE_PX = 640;
 /** Recent lines of each person kept on screen; 1 shows just the new line and the last reply. */
 const LINES_PER_SIDE = 1;
 /** Space between stacked bubbles of one person. */
@@ -688,6 +681,8 @@ interface SpeechBubbleProps {
   tail?: 'up' | 'down' | 'none';
   /** Which edge the tail sits on and leans toward; defaults to the speaker's side. */
   tailSide?: Side;
+  /** How far a widened bubble may reach past the outer edge of its cell. */
+  wideOutset?: number;
   /** Off for a line carried over from the previous panel, so only the new message appears. */
   animate?: boolean;
 }
@@ -710,21 +705,18 @@ const MissingImage: React.FC = () => (
   </BoxAny>
 );
 
-const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx, onOpenImage, onOverflowChange, tail, tailSide, animate }) => {
+const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx, onOpenImage, onOverflowChange, tail, tailSide, wideOutset = 0, animate }) => {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const hasMedia = turn.messages.some((message) => message.messageType !== 'text');
   const drafting = turn.messages.some(isDraft);
   const totalChars = turn.messages.reduce((sum, message) => sum + cleanText(message.text).length, 0);
   const compact = !hasMedia && totalChars <= COMPACT_BUBBLE_MAX_CHARS && turn.messages.length === 1;
-  const baseScale = totalChars > 220 ? 0.86 : totalChars > 90 ? 0.93 : 1;
   const images = turn.messages.filter((message) => message.messageType === 'image').map(getMediaUrl);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [moreBelow, setMoreBelow] = useState(false);
-  // Text that does not fit its cell first widens the bubble, then steps the font down, so it is read whole.
-  const [fitStep, setFitStep] = useState(0);
-  const fit = BUBBLE_FIT_STEPS[fitStep];
-  const fontScale = baseScale * fit.scale;
+  // Text that does not fit its cell widens the bubble; the font size never changes.
+  const [wide, setWide] = useState(false);
 
   // A wrapped paragraph keeps its box as wide as the space it was given, leaving a blank strip on the
   // right; size the text to its widest line instead so the bubble hugs the words.
@@ -743,18 +735,18 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
     if (widest < content.clientWidth - 1) content.style.width = `${widest}px`;
   }, [compact, hasMedia]);
 
-  // Text that still does not fit after the last fit step stays scrollable (no visible bar); a fading last line shows there is more.
+  // Text that still does not fit the wide bubble stays scrollable (no visible bar); a fading last line shows there is more.
   const updateMoreBelow = useCallback(() => {
     const node = scrollRef.current;
     if (!node) return;
     const overflowing = node.scrollHeight > node.clientHeight + 1;
-    if (overflowing && fitStep < BUBBLE_FIT_STEPS.length - 1) {
-      setFitStep(fitStep + 1);
+    if (overflowing && !wide) {
+      setWide(true);
       return;
     }
     setMoreBelow(node.scrollTop + node.clientHeight < node.scrollHeight - 2);
     onOverflowChange?.(overflowing);
-  }, [fitStep, onOverflowChange]);
+  }, [wide, onOverflowChange]);
 
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
@@ -764,7 +756,7 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
       hugText();
       updateMoreBelow();
     };
-    const onWindowResize = () => setFitStep(0);
+    const onWindowResize = () => setWide(false);
     const observer = new ResizeObserver(update);
     observer.observe(scroller);
     observer.observe(content);
@@ -788,7 +780,8 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
         flex: '0 1 auto',
         minHeight: 0,
         maxHeight: '100%',
-        maxWidth: fit.wide ? '100%' : isMobile ? '90%' : 'min(100%, 420px)',
+        maxWidth: wide ? `calc(100% + ${wideOutset}px)` : isMobile ? '90%' : 'min(100%, 420px)',
+        [turn.side === 'left' ? 'ml' : 'mr']: wide ? `-${wideOutset}px` : 0,
         minWidth: compact ? 72 : 0,
         color: '#1f1f1f',
         borderRadius: compact ? '50%' : '22px',
@@ -805,7 +798,7 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
         },
         opacity: drafting ? 0.85 : 1,
         fontFamily: COMIC_FONT,
-        fontSize: `${(isMobile ? 0.95 : 1.02) * fontScale}rem`,
+        fontSize: '1rem',
         lineHeight: 1.5,
         letterSpacing: '0.03em',
         animation: animate === false ? 'none' : `${fadeIn} 0.28s ease-out`,
@@ -1423,6 +1416,9 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   // The two people's corners sit wide apart, as far out as the picture's width allows.
   const pairColumn = Math.min(stageW - 2 * padX, Math.max(pairSide * 1.9, isMobile ? 320 : 640));
   const pairCenterGap = isMobile ? 24 : Math.max(64, Math.round(pairSide * 0.3));
+  // The empty stage beside the column is where a long line gets its extra width.
+  const pairWideOutset = Math.floor(clamp(
+    PAIR_WIDE_BUBBLE_PX - (pairColumn - pairCenterGap) / 2, 0, Math.max(0, (stageW - 2 * padX - pairColumn) / 2)));
 
   const leftTurns = panel?.turns.filter((turn) => turn.side === 'left') ?? [];
   const rightTurns = panel?.turns.filter((turn) => turn.side === 'right') ?? [];
@@ -1513,6 +1509,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             tail={tail}
             // Bubbles sit outward, so the tail is on the inner edge, leaning in toward the speaker.
             tailSide={turn.side === 'left' ? 'right' : 'left'}
+            wideOutset={pairWideOutset}
             animate={turn === newTurn}
           />
         ) : null}
