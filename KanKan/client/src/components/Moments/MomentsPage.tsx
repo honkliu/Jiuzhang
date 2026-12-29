@@ -16,6 +16,7 @@ import {
 } from '@mui/material';
 import { Delete as DeleteIcon, ThumbUpAltOutlined as ThumbUpIcon, ThumbUpAlt as ThumbUpFilledIcon, ChatBubbleOutline as CommentIcon, Close as CloseIcon } from '@mui/icons-material';
 import { AppHeader } from '@/components/Shared/AppHeader';
+import { chatLineHeight, chatSmallTextSize, chatTextSize } from '@/components/Chat/chatTheme';
 import { UserAvatar } from '@/components/Shared/UserAvatar';
 import { momentService, Moment } from '../../services/moment.service';
 import { contactService, User } from '@/services/contact.service';
@@ -35,6 +36,12 @@ import { parsePictureCommands } from '@/utils/mediaCommands';
 
 // Work around TS2590 ("union type too complex") from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
+
+const momentTextSx = {
+  fontSize: chatTextSize,
+  lineHeight: chatLineHeight,
+  fontWeight: 400,
+};
 
 const momentCardSx = {
   borderRadius: 1,
@@ -481,11 +488,11 @@ export const MomentsPage: React.FC = () => {
               />
               }
               meta={
-                <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>
+                <Typography variant="body2" noWrap sx={{ ...momentTextSx, minWidth: 0 }}>
                   <BoxAny component="span" sx={{ fontWeight: 600 }}>
                     {draftAuthorName}
                   </BoxAny>
-                  <BoxAny component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
+                  <BoxAny component="span" sx={{ color: 'text.secondary', fontSize: chatSmallTextSize }}>
                     {` - ${draftTimestamp}`}
                   </BoxAny>
                 </Typography>
@@ -526,8 +533,7 @@ export const MomentsPage: React.FC = () => {
                   background: 'transparent',
                   color: 'inherit',
                   font: 'inherit',
-                  fontSize: theme.typography.body1.fontSize,
-                  lineHeight: theme.typography.body1.lineHeight,
+                  ...momentTextSx,
                   p: 0,
                   m: 0,
                   display: 'block',
@@ -576,7 +582,7 @@ export const MomentsPage: React.FC = () => {
             <CircularProgress />
           </BoxAny>
         ) : moments.length === 0 ? (
-          <Typography color="text.secondary">{t('moments.empty')}</Typography>
+          <Typography color="text.secondary" sx={momentTextSx}>{t('moments.empty')}</Typography>
         ) : (
           moments.map((moment) => {
             const isLiked = moment.likes?.some((l) => l.userId === user?.id);
@@ -596,7 +602,7 @@ export const MomentsPage: React.FC = () => {
                   />
                   }
                   meta={
-                    <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" noWrap sx={{ ...momentTextSx, minWidth: 0 }}>
                       <BoxAny
                         component="span"
                         sx={{ fontWeight: 600, cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}
@@ -604,7 +610,7 @@ export const MomentsPage: React.FC = () => {
                       >
                         {moment.userName}
                       </BoxAny>
-                      <BoxAny component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
+                      <BoxAny component="span" sx={{ color: 'text.secondary', fontSize: chatSmallTextSize }}>
                         {` - ${formatMomentTimestamp(moment.createdAt)}`}
                       </BoxAny>
                     </Typography>
@@ -632,7 +638,7 @@ export const MomentsPage: React.FC = () => {
                     <SelectedTextMenu
                       onGenerate={(selectedText) => handleGenerateFromText(moment, selectedText)}
                     >
-                      <Typography sx={{ mb: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                      <Typography sx={{ ...momentTextSx, mb: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                         {moment.content.text}
                       </Typography>
                     </SelectedTextMenu>
@@ -673,13 +679,12 @@ export const MomentsPage: React.FC = () => {
                         <SelectedTextMenu
                           onGenerate={(selectedText) => handleGenerateFromText(moment, selectedText)}
                         >
-                          <Typography variant="body2">
+                          <Typography variant="body2" sx={momentTextSx}>
                             <Typography
                               component="span"
                               variant="body2"
-                              fontWeight={600}
                               color="primary.main"
-                              sx={{ cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}
+                              sx={{ ...momentTextSx, fontWeight: 600, cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}
                               onClick={(e: React.MouseEvent<HTMLElement>) => setProfilePopover({ anchorEl: e.currentTarget, userId: c.userId })}
                             >
                               {c.userName}

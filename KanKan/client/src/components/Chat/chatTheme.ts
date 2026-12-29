@@ -1,7 +1,6 @@
 import { createTheme, darken, lighten, type PaletteOptions, type Theme } from '@mui/material/styles';
 import { createSkinFoundation } from '@/skins/foundation';
 import { getSkin, type Skin } from '@/skins';
-import { SYSTEM_FONT_STACK } from '@/styles/fonts';
 
 interface ChatPalette {
   /** Other people's messages, the message box and the selected chat. */
@@ -84,7 +83,7 @@ export function createChatTheme(skin: Skin): Theme {
     ...(palette && { palette }),
     typography: { body1: { fontWeight: 400 }, body2: { fontWeight: 400 } },
   });
-  return createTheme(base, createSkinFoundation(base, SYSTEM_FONT_STACK), {
+  return createTheme(base, createSkinFoundation(base), {
     palette: { chat: chatPalette(base, Boolean(palette)) },
   });
 }

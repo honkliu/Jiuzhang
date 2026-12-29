@@ -1,17 +1,7 @@
 import { alpha, darken, getContrastRatio, lighten, type Theme, type ThemeOptions } from '@mui/material/styles';
+import { SYSTEM_FONT_STACK } from '@/styles/fonts';
 
-const APP_FONT_STACK = [
-  '"Noto Sans SC"',
-  '-apple-system',
-  'BlinkMacSystemFont',
-  '"Segoe UI"',
-  '"PingFang SC"',
-  '"Source Han Sans SC"',
-  '"Microsoft YaHei"',
-  'sans-serif',
-].join(',');
-
-export const createSkinFoundation = (theme: Theme, fontStack = APP_FONT_STACK): ThemeOptions => {
+export const createSkinFoundation = (theme: Theme): ThemeOptions => {
   const primary = theme.palette.primary.main;
   const surface = theme.palette.background.paper;
   const canvas = theme.palette.background.default;
@@ -91,26 +81,26 @@ export const createSkinFoundation = (theme: Theme, fontStack = APP_FONT_STACK): 
       action: { hover, selected, focus: pressed },
     },
     typography: {
-      fontFamily: fontStack,
+      fontFamily: SYSTEM_FONT_STACK,
       fontSize: 14,
-      h1: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h2: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h3: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h4: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h5: { fontFamily: fontStack, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
-      h6: { fontFamily: fontStack, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
-      subtitle1: { fontFamily: fontStack, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
-      subtitle2: { fontFamily: fontStack, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
-      body1: { fontFamily: fontStack, fontSize: '0.9375rem', lineHeight: 1.65 },
-      body2: { fontFamily: fontStack, fontSize: '0.875rem', lineHeight: 1.6 },
-      caption: { fontFamily: fontStack, fontSize: '0.75rem', lineHeight: 1.5 },
-      button: { fontFamily: fontStack, fontWeight: 500, fontSize: '0.875rem', letterSpacing: 0, textTransform: 'none' },
-      overline: { fontFamily: fontStack, letterSpacing: 0 },
+      h1: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h2: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h3: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h4: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h5: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 600, letterSpacing: 0, textTransform: 'none' },
+      h6: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
+      subtitle1: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
+      subtitle2: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 500, letterSpacing: 0, textTransform: 'none' },
+      body1: { fontFamily: SYSTEM_FONT_STACK, fontSize: '0.9375rem', lineHeight: 1.65 },
+      body2: { fontFamily: SYSTEM_FONT_STACK, fontSize: '0.875rem', lineHeight: 1.6 },
+      caption: { fontFamily: SYSTEM_FONT_STACK, fontSize: '0.75rem', lineHeight: 1.5 },
+      button: { fontFamily: SYSTEM_FONT_STACK, fontWeight: 500, fontSize: '0.875rem', letterSpacing: 0, textTransform: 'none' },
+      overline: { fontFamily: SYSTEM_FONT_STACK, letterSpacing: 0 },
     },
     components: {
       MuiCssBaseline: {
         styleOverrides: {
-          body: { background: canvas, color: text, fontFamily: fontStack },
+          body: { background: canvas, color: text, fontFamily: SYSTEM_FONT_STACK },
           // Tiptap uses native controls and body portals, not MUI component overrides.
           // Specificity also overrides its independent .dark / data-style palette rules.
           ':root body .tiptap-button, :root body .tiptap-button[data-style]': {
@@ -404,6 +394,8 @@ export const createSkinFoundation = (theme: Theme, fontStack = APP_FONT_STACK): 
         },
         styleOverrides: {
           root: {
+            // Same text as chat: 14px on 20px lines.
+            '& .MuiInputBase-root': { fontSize: '0.875rem', lineHeight: 20 / 14, fontWeight: 400 },
             '& .MuiOutlinedInput-root': { background: surface, borderRadius: 8 },
             // Form tier: every single-line text field is 40px tall.
             '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall:not(.MuiInputBase-multiline)': { minHeight: 40 },
