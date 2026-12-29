@@ -2,46 +2,21 @@ import React from 'react';
 import {
   Alert,
   Box,
-  ButtonBase,
-  Chip,
-  Container,
-  FormControl,
-  GlobalStyles,
-  IconButton,
-  InputAdornment,
-  InputLabel,
   LinearProgress,
+  Menu,
   MenuItem,
-  Pagination,
-  Paper,
-  Select,
-  Slider,
   Snackbar,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TextField,
-  Tooltip,
-  Typography,
   useMediaQuery,
+  useTheme,
 } from '@mui/material';
-import { alpha, type Theme } from '@mui/material/styles';
+import usePagination from '@mui/material/usePagination';
 import {
-  Clear as ClearIcon,
-  UnfoldLess as UnfoldLessIcon,
-  UnfoldMore as UnfoldMoreIcon,
-  ExpandMore as ExpandMoreIcon,
+  ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
-  FolderOutlined as FolderOutlinedIcon,
-  Pause as PauseIcon,
+  Clear as ClearIcon,
+  ExpandMore as ExpandMoreIcon,
   PlayArrow as PlayArrowIcon,
   Search as SearchIcon,
-  SkipNext as SkipNextIcon,
-  SkipPrevious as SkipPreviousIcon,
 } from '@mui/icons-material';
 import { AppHeader } from '@/components/Shared/AppHeader';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -50,107 +25,67 @@ import {
   type MusicCatalog,
   type MusicCatalogField,
   type MusicCatalogRecord,
-  type MusicPlaybackUrl,
 } from '@/services/music.service';
 import {
-  appPageContentSx,
-  appPageShellSx,
-  appSurfaceSx,
-} from '@/styles/appLayout';
-import {
+  albumsWithMatchingSongs,
   fieldValues,
   filterMusicRecords,
   groupMusicRecords,
-  MUSIC_PAGE_SIZE,
+  MUSIC_VISIBLE_ROWS,
   paginateMusicGroups,
   scalarText,
-  trackFields,
   type MusicAlbumGroup,
 } from './musicCatalog';
+import { MusicPlayerBar } from './MusicPlayerBar';
+import { MUSIC_FONT_STACK, musicColors, musicPageSx } from './musicStyles';
+import { useMusicPlayer } from './useMusicPlayer';
 
 const BoxAny = Box as any;
-const MUSIC_ROW_HEIGHT = 'var(--music-row-height)';
-const MUSIC_PLAYER_CONTROL_SIZE = `min(28px, calc(${MUSIC_ROW_HEIGHT} - 6px))`;
-type MusicDisplayRow =
-  | { kind: 'directory'; group: MusicAlbumGroup }
-  | { kind: 'track'; group: MusicAlbumGroup; record: MusicCatalogRecord }
-  | { kind: 'blank' | 'empty' };
 
-function selectionRowSx(theme: Theme) {
-  return {
-    '&.Mui-selected, &.Mui-selected:hover': {
-      bgcolor: alpha(theme.palette.primary.main, 0.16),
-    },
-    '&.Mui-selected > :first-child': {
-      boxShadow: `inset 3px 0 0 ${theme.palette.primary.main}`,
-    },
-    '&:focus-visible': {
-      outline: `2px solid ${theme.palette.primary.main}`,
-      outlineOffset: -2,
-    },
-  };
+function findField(fields: MusicCatalogField[], name: string): MusicCatalogField | undefined {
+  return fields.find((field) => field.role === name) ?? fields.find((field) => field.key === name);
 }
 
-function fieldLabel(field: MusicCatalogField, language: string): string {
-  return field.labels?.[language]
-    || field.labels?.en
-    || field.label
-    || field.key;
+function toggleInSet(ids: Set<string>, id: string) {
+  if (!ids.delete(id)) ids.add(id);
 }
 
-function fieldByRole(fields: MusicCatalogField[], role: string): MusicCatalogField | undefined {
-  return fields.find((field) => field.role === role);
-}
-
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const whole = Math.floor(seconds);
-  const minutes = Math.floor(whole / 60);
-  const remainder = whole % 60;
-  return `${minutes}:${String(remainder).padStart(2, '0')}`;
-}
+const PlayingBars = () => <span className="bars" aria-hidden="true"><i /><i /><i /></span>;
 
 export const MusicPage: React.FC = () => {
   const { t, language } = useLanguage();
-  const isCompact = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
-  const tableContainerRef = React.useRef<HTMLDivElement | null>(null);
-  const audioRef = React.useRef<HTMLAudioElement | null>(null);
-  const advancingRef = React.useRef(false);
-  const playbackRequestRef = React.useRef(0);
-  const nextPlaybackRef = React.useRef<{ recordId: string; playback: MusicPlaybackUrl } | null>(null);
-  const selectedFilteredGroupRef = React.useRef<string | null>(null);
-  const pendingDirectoryScrollRef = React.useRef<string | null>(null);
-  const directoryHeadingRefs = React.useRef(new Map<string, HTMLButtonElement>());
+  const theme = useTheme();
+  const compact = useMediaQuery(theme.breakpoints.down('md'));
+  const colors = React.useMemo(
+    () => musicColors(theme.palette.mode, compact), [compact, theme.palette.mode]);
+  const pageSx = React.useMemo(() => musicPageSx(colors, compact), [colors, compact]);
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
+  const albumsRef = React.useRef<HTMLDivElement | null>(null);
   const [catalog, setCatalog] = React.useState<MusicCatalog | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
   const [search, setSearch] = React.useState('');
-  const [filters, setFilters] = React.useState<Record<string, string>>({});
+  const [category, setCategory] = React.useState<string | null>(null);
+  const [categoryAnchor, setCategoryAnchor] = React.useState<HTMLElement | null>(null);
   const [page, setPage] = React.useState(1);
-  const [browseExpandedGroups, setBrowseExpandedGroups] = React.useState<Set<string>>(() => new Set());
-  const [filteredExpandedGroups, setFilteredExpandedGroups] = React.useState<Set<string> | null>(null);
-  const [selection, setSelection] = React.useState<{
-    groupId: string; recordId: string | null;
-  } | null>(null);
-  const [current, setCurrent] = React.useState<MusicCatalogRecord | null>(null);
-  const [queue, setQueue] = React.useState<MusicCatalogRecord[]>([]);
-  const [queueIndex, setQueueIndex] = React.useState(-1);
-  const [isPlaying, setIsPlaying] = React.useState(false);
-  const [position, setPosition] = React.useState(0);
-  const [duration, setDuration] = React.useState(0);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  // Albums the user opened, or closed again after a search opened them.
+  const [toggledIds, setToggledIds] = React.useState<ReadonlySet<string>>(() => new Set());
+  const [showCurrentRequest, setShowCurrentRequest] = React.useState(0);
+  const player = useMusicPlayer(React.useCallback(
+    (failed: boolean) => setError(failed ? t('music.playFailed') : ''), [t]));
+  const { current } = player;
 
   React.useLayoutEffect(() => {
-    const container = tableContainerRef.current;
-    if (!container || !isCompact) return;
+    const albums = albumsRef.current;
+    if (!albums) return;
     const observer = new ResizeObserver(([entry]) => {
-      container.style.setProperty('--music-row-height', `${entry.contentRect.height / 21.6}px`);
+      rootRef.current?.style.setProperty(
+        '--music-row-height', `${entry.contentRect.height / MUSIC_VISIBLE_ROWS}px`);
     });
-    observer.observe(container);
-    return () => {
-      observer.disconnect();
-      container.style.removeProperty('--music-row-height');
-    };
-  }, [isCompact]);
+    observer.observe(albums);
+    return () => observer.disconnect();
+  }, []);
 
   React.useEffect(() => {
     let active = true;
@@ -169,832 +104,392 @@ export const MusicPage: React.FC = () => {
     };
   }, [t]);
 
-  const fields = React.useMemo(
-    () => catalog?.schema.fields ?? [],
-    [catalog],
+  const records = React.useMemo(() => catalog?.records ?? [], [catalog]);
+  const fields = React.useMemo(() => catalog?.schema.fields ?? [], [catalog]);
+  const searchableFields = React.useMemo(() => fields.filter((field) => field.searchable), [fields]);
+  const titleField = React.useMemo(
+    () => fields.find((field) => field.primary) ?? findField(fields, 'title'), [fields]);
+  const performerField = React.useMemo(() => findField(fields, 'performer'), [fields]);
+  const songFields = React.useMemo(
+    () => [titleField, performerField].filter((field): field is MusicCatalogField => Boolean(field)),
+    [performerField, titleField],
   );
-  const visibleFields = React.useMemo(
-    () => trackFields(fields),
+  const categoryField = React.useMemo(
+    () => fields.find((field) => field.filterable && (field.type === 'tags' || field.key === 'tags')),
     [fields],
   );
-  const searchableFields = React.useMemo(() => {
-    const configured = fields.filter((field) => field.searchable);
-    return configured.length > 0 ? configured : visibleFields;
-  }, [fields, visibleFields]);
-  const filterableFields = React.useMemo(
-    () => fields.filter((field) => field.filterable
-      && (field.type === 'tags' || field.key === 'tags')).slice(0, 1),
-    [fields],
+  const categories = React.useMemo(() => {
+    if (!categoryField) return [];
+    const values = new Set(records.flatMap((record) => fieldValues(record, categoryField)));
+    return [...values].sort((a, b) => a.localeCompare(b, language));
+  }, [categoryField, language, records]);
+  const groups = React.useMemo(() => groupMusicRecords(records, fields), [fields, records]);
+  const groupByRecordId = React.useMemo(
+    () => new Map(groups.flatMap((group) => group.records.map((record) => [record.id, group] as const))),
+    [groups],
   );
-  const primaryField = React.useMemo(
-    () => fields.find((field) => field.primary) || fieldByRole(fields, 'title') || visibleFields[0],
-    [fields, visibleFields],
-  );
-  const secondaryField = React.useMemo(
-    () => fields.find((field) => field.role === 'directory' || field.key === 'directory')
-      || visibleFields.find((field) => field !== primaryField),
-    [fields, primaryField, visibleFields],
-  );
-  const albumGroups = React.useMemo(
-    () => groupMusicRecords(catalog?.records ?? [], fields),
-    [catalog, fields],
-  );
-  const hasActiveFilters = Boolean(search.trim())
-    || filterableFields.some((field) => Boolean(filters[field.key]));
-  const expandedGroups = React.useMemo(
-    () => hasActiveFilters
-      ? filteredExpandedGroups ?? new Set(albumGroups.map((group) => group.id))
-      : browseExpandedGroups,
-    [albumGroups, browseExpandedGroups, hasActiveFilters, filteredExpandedGroups],
-  );
-  const selectItem = (groupId: string, recordId: string | null = null) => {
-    setSelection({ groupId, recordId });
-    if (hasActiveFilters) selectedFilteredGroupRef.current = groupId;
-  };
-  const isSelected = (groupId: string, recordId: string | null = null) =>
-    selection?.groupId === groupId && selection.recordId === recordId;
-  const updateFilterPosition = (
-    nextSearch: string,
-    nextFilters: Record<string, string>,
-    removingFilter: boolean,
+
+  const filterRecords = React.useCallback((text: string, value: string | null) => filterMusicRecords(
+    records,
+    searchableFields,
+    categoryField ? [categoryField] : [],
+    text,
+    categoryField && value !== null ? { [categoryField.key]: JSON.stringify(value) } : {},
+  ), [categoryField, records, searchableFields]);
+  // Only the narrow layout lists songs under their album; the wide one shows them beside the albums.
+  const expandAlbums = React.useCallback((
+    text: string, matching: MusicCatalogRecord[], toggled: ReadonlySet<string>,
   ) => {
-    const nextHasFilters = Boolean(nextSearch.trim())
-      || filterableFields.some((field) => Boolean(nextFilters[field.key]));
-    const selectedGroup = selectedFilteredGroupRef.current;
-    if (removingFilter && selectedGroup !== null) {
-      const nextExpanded = nextHasFilters
-        ? new Set(albumGroups.map((group) => group.id))
-        : new Set(browseExpandedGroups).add(selectedGroup);
-      const nextRecords = filterMusicRecords(
-        catalog?.records ?? [], searchableFields, filterableFields, nextSearch, nextFilters,
-      );
-      const nextPagination = paginateMusicGroups(albumGroups, nextRecords, 1, nextExpanded);
-      const targetPage = nextPagination.groupPages.get(selectedGroup);
-      if (targetPage !== undefined) {
-        if (!nextHasFilters) setBrowseExpandedGroups(nextExpanded);
-        setPage(targetPage);
-        pendingDirectoryScrollRef.current = selectedGroup;
-      } else {
-        setPage(1);
-      }
+    if (!compact) return new Set<string>();
+    const expanded = albumsWithMatchingSongs(groups, matching, songFields, text);
+    toggled.forEach((id) => toggleInSet(expanded, id));
+    return expanded;
+  }, [compact, groups, songFields]);
+
+  const matches = React.useMemo(() => filterRecords(search, category), [category, filterRecords, search]);
+  const matchesByGroup = React.useMemo(() => {
+    const ids = new Set(matches.map((record) => record.id));
+    return new Map(groups
+      .map((group) => [group.id, group.records.filter((record) => ids.has(record.id))] as const)
+      .filter(([, songs]) => songs.length > 0));
+  }, [groups, matches]);
+  const expandedIds = React.useMemo(
+    () => expandAlbums(search, matches, toggledIds), [expandAlbums, matches, search, toggledIds]);
+  const { rows, preview, pageCount, currentPage } = React.useMemo(
+    () => paginateMusicGroups(groups, matches, page, expandedIds), [expandedIds, groups, matches, page]);
+  React.useEffect(() => setPage(currentPage), [currentPage]);
+  const { items: pageItems } = usePagination({
+    count: pageCount,
+    page: currentPage,
+    siblingCount: compact ? 0 : 1,
+    onChange: (_, nextPage) => setPage(nextPage),
+  });
+
+  const selectedGroup = groups.find((group) => group.id === selectedId && matchesByGroup.has(group.id))
+    ?? groups.find((group) => matchesByGroup.has(group.id));
+  const currentGroup = current ? groupByRecordId.get(current.id) : undefined;
+  const titleOf = (record: MusicCatalogRecord) =>
+    titleField ? scalarText(record.data[titleField.key]) : '';
+  const songCount = (group: MusicAlbumGroup) =>
+    t('music.trackCount').replace('{count}', String(matchesByGroup.get(group.id)?.length ?? 0));
+
+  const goToAlbum = (
+    groupId: string,
+    text: string,
+    matching: MusicCatalogRecord[],
+    toggled: ReadonlySet<string>,
+    recordId = '',
+  ) => {
+    const { groupPages, trackPages } = paginateMusicGroups(
+      groups, matching, 1, expandAlbums(text, matching, toggled));
+    setSelectedId(groupId);
+    setToggledIds(toggled);
+    setPage(trackPages.get(recordId) ?? groupPages.get(groupId) ?? 1);
+  };
+
+  const applyFilters = (nextSearch: string, nextCategory: string | null) => {
+    const clearing = Boolean(search.trim() && !nextSearch.trim())
+      || (category !== null && nextCategory === null);
+    const nextMatches = filterRecords(nextSearch, nextCategory);
+    setSearch(nextSearch);
+    setCategory(nextCategory);
+    // Clearing a filter returns to the album that was chosen while it was set.
+    if (clearing && selectedId !== null
+      && nextMatches.some((record) => groupByRecordId.get(record.id)?.id === selectedId)) {
+      goToAlbum(selectedId, nextSearch, nextMatches, new Set(nextSearch.trim() ? [] : [selectedId]));
     } else {
+      setSelectedId(null);
+      setToggledIds(new Set());
       setPage(1);
     }
-    if (!nextHasFilters || !hasActiveFilters) selectedFilteredGroupRef.current = null;
   };
-  const updateSearch = (value: string) => {
-    updateFilterPosition(value, filters, Boolean(search.trim()) && !value.trim());
-    setSearch(value);
-    setFilteredExpandedGroups(null);
-  };
-  const updateFilter = (key: string, value: string) => {
-    const nextFilters = { ...filters, [key]: value };
-    updateFilterPosition(search, nextFilters, Boolean(filters[key]) && !value);
-    setFilters(nextFilters);
-    setFilteredExpandedGroups(null);
-  };
-  const updateExpandedGroups = (next: Set<string>) => {
-    if (hasActiveFilters) setFilteredExpandedGroups(next);
-    else setBrowseExpandedGroups(next);
-  };
-  const tableHeight = `calc(${MUSIC_PAGE_SIZE + 1.6} * ${MUSIC_ROW_HEIGHT})`;
 
-  const filterOptions = React.useMemo(() => {
-    const options: Record<string, string[]> = {};
-    for (const field of filterableFields) {
-      const values = new Set<string>();
-      for (const record of catalog?.records ?? []) {
-        for (const text of fieldValues(record, field)) {
-          values.add(text);
-        }
-      }
-      options[field.key] = [...values].sort((a, b) => a.localeCompare(b, language));
-    }
-    return options;
-  }, [catalog, filterableFields, language]);
-
-  const filteredRecords = React.useMemo(
-    () => filterMusicRecords(
-      catalog?.records ?? [], searchableFields, filterableFields, search, filters),
-    [catalog, filterableFields, filters, search, searchableFields],
-  );
-  const lastMatchingTrackIds = React.useMemo(() => {
-    const matches = new Set(filteredRecords.map(record => record.id));
-    const lastTracks = new Set<string>();
-    for (const group of albumGroups) {
-      for (let index = group.records.length - 1; index >= 0; index--) {
-        if (matches.has(group.records[index].id)) {
-          lastTracks.add(group.records[index].id);
-          break;
-        }
-      }
-    }
-    return lastTracks;
-  }, [albumGroups, filteredRecords]);
-  const { rows, preview, totalRows, pageCount, currentPage, firstRow, lastRow } = React.useMemo(
-    () => paginateMusicGroups(albumGroups, filteredRecords, page, expandedGroups),
-    [albumGroups, filteredRecords, page, expandedGroups],
-  );
-  const showEmptyMessage = !loading && filteredRecords.length === 0;
-  const displayRows: MusicDisplayRow[] = rows.flatMap((row) => [
-    ...(row.showDirectory ? [{ kind: 'directory' as const, group: row.group }] : []),
-    ...row.tracks.map(record => ({ kind: 'track' as const, group: row.group, record })),
-  ]);
-  if (showEmptyMessage) displayRows.push({ kind: 'empty' });
-  while (displayRows.length < MUSIC_PAGE_SIZE) displayRows.push({ kind: 'blank' });
-  displayRows.push(preview ?? { kind: 'blank' });
-  React.useEffect(() => setPage(currentPage), [currentPage]);
-  const allCollapsed = albumGroups.length > 0
-    && albumGroups.every((group) => !expandedGroups.has(group.id));
-  const toggleGroup = (groupId: string) => {
-    selectItem(groupId);
-    const next = new Set(expandedGroups);
-    const expanding = !next.has(groupId);
-    if (expanding) {
-      next.add(groupId);
-    } else {
-      next.delete(groupId);
-      if (selectedFilteredGroupRef.current === groupId) selectedFilteredGroupRef.current = null;
-    }
-    updateExpandedGroups(next);
-    if (expanding) {
-      const pagination = paginateMusicGroups(albumGroups, filteredRecords, page, next);
-      const targetPage = pagination.groupPages.get(groupId);
-      if (targetPage !== undefined) setPage(targetPage);
-    }
-  };
-  React.useEffect(() => {
-    const groupId = pendingDirectoryScrollRef.current;
-    if (groupId === null) return;
-    const heading = directoryHeadingRefs.current.get(groupId);
-    if (heading) {
-      heading.focus({ preventScroll: true });
-      heading.scrollIntoView({ block: 'center', inline: 'nearest' });
-      pendingDirectoryScrollRef.current = null;
-    }
-  }, [rows]);
-
-  const recordTitle = React.useCallback(
-    (record: MusicCatalogRecord | null) =>
-      record && primaryField ? scalarText(record.data[primaryField.key]) : '',
-    [primaryField],
-  );
-  const recordSubtitle = React.useCallback(
-    (record: MusicCatalogRecord | null) =>
-      record && secondaryField ? scalarText(record.data[secondaryField.key]) : '',
-    [secondaryField],
-  );
-
-  const playAudio = React.useCallback((audio: HTMLAudioElement) => {
-    audio.play().catch((reason: unknown) => {
-      // Pausing or switching tracks aborts a pending play; that is not a failure.
-      if (reason instanceof DOMException && reason.name === 'AbortError') return;
-      setIsPlaying(false);
-      setError(t('music.playFailed'));
-    });
-  }, [t]);
-
-  const startPlayback = React.useCallback(async (
-    record: MusicCatalogRecord,
-    nextQueue: MusicCatalogRecord[],
-  ) => {
-    const request = ++playbackRequestRef.current;
-    advancingRef.current = true;
-    setError('');
-    try {
-      const prefetched = nextPlaybackRef.current;
-      // Mobile browsers may suspend the page between tracks, so a prefetched track must start
-      // synchronously, without awaiting anything.
-      const playback = prefetched?.recordId === record.id
-        && Date.parse(prefetched.playback.expiresAt) > Date.now()
-        ? prefetched.playback
-        : await musicService.createPlaybackUrl(record.id);
-      const audio = audioRef.current;
-      if (request !== playbackRequestRef.current || !audio) return;
-      setCurrent(record);
-      setQueue(nextQueue);
-      setQueueIndex(nextQueue.findIndex((item) => item.id === record.id));
-      setPosition(0);
-      audio.src = playback.url;
-      audio.volume = 0.8;
-      playAudio(audio);
-      advancingRef.current = false;
-    } catch {
-      if (request !== playbackRequestRef.current) return;
-      advancingRef.current = false;
-      setError(t('music.playFailed'));
-    }
-  }, [playAudio, t]);
-
-  React.useEffect(() => {
-    nextPlaybackRef.current = null;
-    const next = queueIndex >= 0 ? queue[queueIndex + 1] : undefined;
-    if (!next) return;
-    let active = true;
-    musicService.createPlaybackUrl(next.id)
-      .then((playback) => {
-        if (active) nextPlaybackRef.current = { recordId: next.id, playback };
-      })
-      .catch(() => {
-        // startPlayback requests the URL again, and reports any failure, when the track is due.
-      });
-    return () => {
-      active = false;
-    };
-  }, [queue, queueIndex]);
-
-  const playAlbum = React.useCallback((group: MusicAlbumGroup) => {
-    void startPlayback(group.records[0], group.records);
-  }, [startPlayback]);
-
-  const playAdjacent = React.useCallback((offset: number) => {
-    const nextIndex = queueIndex + offset;
-    if (nextIndex < 0 || nextIndex >= queue.length) {
-      audioRef.current?.pause();
-      setIsPlaying(false);
+  const chooseAlbum = (group: MusicAlbumGroup) => {
+    if (!compact) {
+      setSelectedId(group.id);
+      if (!search.trim()) setToggledIds(new Set([group.id]));
       return;
     }
-    void startPlayback(queue[nextIndex], queue);
-  }, [queue, queueIndex, startPlayback]);
-
-  const handleLoadedMetadata = React.useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio || !current) return;
-    const start = current.playback.startSeconds ?? 0;
-    const end = current.playback.endSeconds;
-    if (start > 0) audio.currentTime = start;
-    setDuration(end != null ? Math.max(0, end - start) : Math.max(0, audio.duration - start));
-  }, [current]);
-
-  const handleTimeUpdate = React.useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio || !current) return;
-    const start = current.playback.startSeconds ?? 0;
-    const end = current.playback.endSeconds;
-    setPosition(Math.max(0, audio.currentTime - start));
-    if (end != null && audio.currentTime >= end - 0.1 && !advancingRef.current) {
-      audio.pause();
-      playAdjacent(1);
-    }
-  }, [current, playAdjacent]);
-
-  const togglePlayback = React.useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (audio.paused) {
-      const start = current?.playback.startSeconds ?? 0;
-      const end = current?.playback.endSeconds ?? audio.duration;
-      if (audio.ended || audio.currentTime >= end - 0.1) {
-        audio.currentTime = start;
-        setPosition(0);
-        advancingRef.current = false;
-      }
-      playAudio(audio);
-    } else {
-      audio.pause();
-      setIsPlaying(false);
-    }
-  }, [current, playAudio]);
-  const pageRange = t('music.pageRange')
-    .replace('{from}', String(firstRow))
-    .replace('{to}', String(lastRow))
-    .replace('{count}', String(totalRows));
-
-  const renderValue = (record: MusicCatalogRecord, field: MusicCatalogField) => {
-    const value = record.data[field.key];
-    if (Array.isArray(value) || field.type === 'tags') {
-      return (
-        <Stack direction="row" spacing={0.5} sx={{ overflow: 'hidden', maxHeight: 28 }}>
-          {fieldValues(record, field).map((text) => {
-            const label = text || t('music.uncategorized');
-            return (
-              <Chip
-                key={text}
-                label={label}
-                title={label}
-                size="small"
-                variant="outlined"
-                sx={{
-                  maxWidth: '100%',
-                  flexShrink: 0,
-                  height: 20,
-                  fontSize: '0.72rem',
-                  fontWeight: 600,
-                  '& .MuiChip-label': { px: 0.75 },
-                }}
-                clickable={field.filterable}
-                onClick={field.filterable
-                  ? (event) => {
-                    event.stopPropagation();
-                    updateFilter(field.key, JSON.stringify(text));
-                  }
-                  : undefined}
-              />
-            );
-          })}
-        </Stack>
-      );
-    }
-    return scalarText(value) || '—';
+    const closing = expandedIds.has(group.id);
+    const toggled = new Set(search.trim() ? toggledIds : []);
+    if (search.trim() || !closing) toggleInSet(toggled, group.id);
+    goToAlbum(group.id, search, matches, toggled);
+    if (closing) setSelectedId(null);
   };
-  const tableColumns = (
-    <colgroup>
-      {visibleFields.map((field) => (
-        <col
-          key={field.key}
-          style={{
-            width: field.type === 'tags' ? 'calc(10em + 32px)'
-              : field === primaryField ? undefined : field.width ?? 180,
-          }}
-        />
-      ))}
-    </colgroup>
-  );
-  const tableSx = {
-    tableLayout: 'fixed',
-    minWidth: 760,
-    fontSize: '0.875rem',
-    '& .MuiTableCell-root:not(:last-child)': {
-      borderRight: '1px solid',
-      borderRightColor: 'divider',
-    },
-  } as const;
 
-  const player = (
-    <BoxAny
-      data-testid="music-player"
-      aria-hidden={!current}
-      sx={{
-        flex: 1,
-        minWidth: 0,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1,
-        visibility: current ? 'visible' : 'hidden',
-        '&& .MuiIconButton-root': {
-          width: MUSIC_PLAYER_CONTROL_SIZE,
-          height: MUSIC_PLAYER_CONTROL_SIZE,
-          minWidth: MUSIC_PLAYER_CONTROL_SIZE,
-          minHeight: MUSIC_PLAYER_CONTROL_SIZE,
-          p: 0,
-        },
-      }}
-    >
-      <Typography
-        data-testid="music-current-title"
-        noWrap
-        variant="caption"
-        title={`${recordTitle(current)} | ${recordSubtitle(current)}`}
-        sx={{ flex: '2 1 0', minWidth: 0, fontWeight: 600, color: 'primary.main' }}
+  const showCurrent = () => {
+    if (!current || !currentGroup) return;
+    const listed = matches.some((record) => record.id === current.id);
+    const text = listed ? search : '';
+    const nextMatches = listed ? matches : records;
+    if (!listed) {
+      setSearch('');
+      setCategory(null);
+    }
+    const toggled = new Set(text.trim() ? toggledIds : []);
+    if (!expandAlbums(text, nextMatches, toggled).has(currentGroup.id)) toggleInSet(toggled, currentGroup.id);
+    goToAlbum(currentGroup.id, text, nextMatches, toggled, current.id);
+    setShowCurrentRequest((value) => value + 1);
+  };
+  React.useEffect(() => {
+    if (showCurrentRequest === 0) return;
+    rootRef.current?.querySelector('.song.current')?.scrollIntoView({ block: 'nearest' });
+  }, [showCurrentRequest]);
+
+  const playAlbum = (group: MusicAlbumGroup) => {
+    setSelectedId(group.id);
+    void player.play(group.records[0], group.records);
+  };
+  const playSong = (group: MusicAlbumGroup, record: MusicCatalogRecord) => {
+    setSelectedId(group.id);
+    if (record.id === current?.id) player.toggle();
+    else void player.play(record, group.records);
+  };
+
+  const renderAlbum = (group: MusicAlbumGroup) => {
+    const expanded = expandedIds.has(group.id);
+    const playing = group.id === currentGroup?.id;
+    const selected = !compact && group.id === selectedGroup?.id;
+    return (
+      <div className={`row album${playing ? ' current' : ''}${selected ? ' selected' : ''}`}>
+        <button
+          type="button"
+          className="open"
+          title={group.directory}
+          aria-expanded={compact ? expanded : undefined}
+          aria-current={selected ? 'true' : undefined}
+          onClick={() => chooseAlbum(group)}
+        >
+          {playing && !expanded && <span className="number"><PlayingBars /></span>}
+          <span className="name">{group.directory}</span>
+          <span className="side">
+            {songCount(group)}
+            {compact && (expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />)}
+          </span>
+        </button>
+        {expanded && (
+          <button
+            type="button"
+            className="play-all"
+            aria-label={`${t('music.playAlbum')}: ${group.directory}`}
+            onClick={() => playAlbum(group)}
+          >
+            <PlayArrowIcon />
+          </button>
+        )}
+      </div>
+    );
+  };
+  const renderSong = (group: MusicAlbumGroup, record: MusicCatalogRecord) => {
+    const playing = record.id === current?.id;
+    const title = titleOf(record);
+    const performer = performerField ? scalarText(record.data[performerField.key]) : '';
+    return (
+      <button
+        key={record.id}
+        type="button"
+        className={`row song${playing ? ' current' : ''}`}
+        title={performer ? `${title} · ${performer}` : title}
+        aria-current={playing ? 'true' : undefined}
+        onClick={() => playSong(group, record)}
       >
-        {recordTitle(current)}
-      </Typography>
-      <Slider
-        size="small"
-        aria-label={t('music.seek')}
-        aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
-        disabled={!current}
-        min={0}
-        max={Math.max(duration, 0.1)}
-        value={Math.min(position, Math.max(duration, 0.1))}
-        onChange={(_, value) => {
-          const next = Array.isArray(value) ? value[0] : value;
-          const audio = audioRef.current;
-          if (!audio || !current) return;
-          audio.currentTime = (current.playback.startSeconds ?? 0) + next;
-          setPosition(next);
-        }}
-        sx={{
-          flex: '1 1 0',
-          minWidth: 24,
-          maxWidth: 240,
-          py: 1,
-          '@media (pointer: coarse)': { py: 1 },
-        }}
-      />
-      <Stack direction="row" spacing={0.25} alignItems="center" sx={{ flexShrink: 0 }}>
-        <IconButton size="small" aria-label={t('music.previousTrack')} disabled={!current || queueIndex <= 0} onClick={() => playAdjacent(-1)}>
-          <SkipPreviousIcon fontSize="small" />
-        </IconButton>
-        <IconButton size="small" color="primary" aria-label={t(isPlaying ? 'music.pause' : 'music.play')} title={`${recordTitle(current)} | ${recordSubtitle(current)}`} disabled={!current} onClick={togglePlayback}>
-          {isPlaying ? <PauseIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
-        </IconButton>
-        <IconButton size="small" aria-label={t('music.nextTrack')} disabled={!current || queueIndex < 0 || queueIndex >= queue.length - 1} onClick={() => playAdjacent(1)}>
-          <SkipNextIcon fontSize="small" />
-        </IconButton>
-      </Stack>
-    </BoxAny>
-  );
+        <span className="number">{playing ? <PlayingBars /> : group.records.indexOf(record) + 1}</span>
+        <span className="name">{title}</span>
+        <span className="performer">{performer}</span>
+      </button>
+    );
+  };
+
+  const categoryLabel = categoryField?.labels?.[language] ?? categoryField?.labels?.en
+    ?? categoryField?.label ?? categoryField?.key;
+  const chooseCategory = (value: string | null) => {
+    setCategoryAnchor(null);
+    applyFilters(search, value);
+  };
 
   return (
     <>
-      <GlobalStyles styles={{ body: { scrollbarGutter: 'stable' } }} />
       <AppHeader />
       <Snackbar open={Boolean(error)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity="error" onClose={() => setError('')}>{error}</Alert>
       </Snackbar>
-      <BoxAny sx={{
-        ...appPageShellSx,
-        '--music-row-height': {
-          xs: 'calc((100dvh - 224px) / 21.6)',
-          md: 'clamp(32px, calc((100dvh - 224px) / 21.6), 36px)',
-        },
-        pb: 'env(safe-area-inset-bottom)',
-        height: { xs: '100dvh', md: 'auto' },
-        display: { xs: 'flex', md: 'block' },
-        flexDirection: 'column',
-      }}>
-        <Container maxWidth={false} sx={{ ...appPageContentSx, py: 1, maxWidth: 1440, flex: { xs: 1, md: 'initial' }, minHeight: 0 }}>
-          <Stack spacing={1} sx={{ height: { xs: '100%', md: 'auto' } }}>
-            <Paper
-              data-testid="music-filters"
-              sx={{
-                ...appSurfaceSx,
-                flexShrink: 0,
-                p: { xs: 0.75, sm: 1, md: 0.75 },
-                display: 'grid',
-                gridTemplateColumns: 'minmax(0, 1fr) minmax(88px, 0.6fr) 36px',
-                alignItems: 'center',
-                gap: { xs: 1, sm: 1.5 },
-                '& .MuiInputBase-root': {
-                  height: { xs: 36, md: 32 },
-                  minHeight: { xs: 36, md: 32 },
-                  fontSize: '0.8125rem',
-                },
-                '& .MuiOutlinedInput-input': { py: 0.5 },
-                '& .MuiInputLabel-root': { fontSize: '0.8125rem' },
-                '& .MuiInputLabel-root:not(.MuiInputLabel-shrink)': {
-                  transform: { xs: 'translate(14px, 7px) scale(1)', md: 'translate(14px, 5px) scale(1)' },
-                },
-                '& .MuiIconButton-root': {
-                  width: { md: 28 },
-                  height: { md: 28 },
-                  minWidth: { md: 28 },
-                  minHeight: { md: 28 },
-                },
-              }}
-            >
-              <TextField
-                value={search}
-                onChange={(event) => updateSearch(event.target.value)}
-                label={t('music.searchLabel')}
-                inputProps={{ 'aria-label': t('music.search') }}
-                size="small"
-                sx={{ minWidth: 0 }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start" sx={{ display: { xs: 'none', sm: 'flex' } }}><SearchIcon fontSize="small" /></InputAdornment>
-                  ),
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton
-                        size="small"
-                        aria-label={t('music.clearSearch')}
-                        disabled={!search}
-                        onClick={() => updateSearch('')}
-                      >
-                        <ClearIcon fontSize="small" />
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                }}
-              />
-              {filterableFields.map((field) => (
-                <FormControl key={field.key} size="small" sx={{ minWidth: 0 }}>
-                  <InputLabel id={`music-filter-${field.key}`}>{fieldLabel(field, language)}</InputLabel>
-                  <Select
-                    labelId={`music-filter-${field.key}`}
-                    value={filters[field.key] ?? ''}
-                    label={fieldLabel(field, language)}
-                    MenuProps={{
-                      disableScrollLock: true,
-                      disableRestoreFocus: selection !== null,
-                    }}
-                    onChange={(event) => updateFilter(field.key, event.target.value)}
+      <BoxAny ref={rootRef} sx={pageSx} data-testid="music-page">
+        <div className="layout">
+          <div className="browse">
+            <div className="tools">
+              <div className="pill search">
+                <SearchIcon />
+                <input
+                  type="search"
+                  value={search}
+                  placeholder={t('music.search')}
+                  aria-label={t('music.search')}
+                  onChange={(event) => applyFilters(event.target.value, category)}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    className="clear"
+                    aria-label={t('music.clearSearch')}
+                    onClick={() => applyFilters('', category)}
                   >
-                    <MenuItem value="">{t('music.all')}</MenuItem>
-                    {(filterOptions[field.key] ?? []).map((option) => (
-                      <MenuItem key={option} value={JSON.stringify(option)} title={option || t('music.uncategorized')}>
-                        {option || t('music.uncategorized')}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              ))}
-              <Tooltip title={t(allCollapsed ? 'music.expandAll' : 'music.collapseAll')}>
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={t(allCollapsed ? 'music.expandAll' : 'music.collapseAll')}
-                    aria-expanded={!allCollapsed}
-                    disabled={albumGroups.length === 0}
-                    onClick={() => {
-                      setPage(1);
-                      updateExpandedGroups(allCollapsed
-                        ? new Set(albumGroups.map((group) => group.id))
-                        : new Set());
-                    }}
+                    <ClearIcon />
+                  </button>
+                )}
+              </div>
+              {categoryField && (
+                <div className={`pill category${category === null ? '' : ' picked'}`}>
+                  <button
+                    type="button"
+                    className="choose"
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(categoryAnchor)}
+                    onClick={(event) => setCategoryAnchor(event.currentTarget)}
                   >
-                    {allCollapsed ? <UnfoldMoreIcon fontSize="small" /> : <UnfoldLessIcon fontSize="small" />}
-                  </IconButton>
-                </span>
-              </Tooltip>
-            </Paper>
-
-            <Paper sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative', flex: { xs: 1, md: 'initial' }, minHeight: 0 }}>
-              {loading && <LinearProgress sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 3 }} />}
-                <TableContainer
-                  ref={tableContainerRef}
-                  data-testid="music-table"
-                  aria-busy={loading}
-                  sx={(theme) => ({
-                    height: { xs: '100%', md: 'auto' },
-                    [theme.breakpoints.down('md')]: {
-                      '--music-control-height': `min(28px, calc(${MUSIC_ROW_HEIGHT} - 2px))`,
-                      '& .MuiTableCell-root': { py: 0, lineHeight: `min(20px, calc(${MUSIC_ROW_HEIGHT} - 2px))`, fontSize: '0.75rem' },
-                      '& .MuiTypography-root': { fontSize: '0.75rem', lineHeight: `min(20px, calc(${MUSIC_ROW_HEIGHT} - 2px))` },
-                      '& .MuiButtonBase-root': { minHeight: 'var(--music-control-height)' },
-                      '& .MuiIconButton-root': {
-                        width: 'var(--music-control-height)',
-                        height: 'var(--music-control-height)',
-                        minWidth: 'var(--music-control-height)',
-                        minHeight: 'var(--music-control-height)',
-                        p: 0,
+                    <span>{category === null ? categoryLabel : category || t('music.uncategorized')}</span>
+                    {category === null && <ExpandMoreIcon />}
+                  </button>
+                  {category !== null && (
+                    <button
+                      type="button"
+                      className="clear"
+                      aria-label={t('music.clearCategory')}
+                      onClick={() => chooseCategory(null)}
+                    >
+                      <ClearIcon />
+                    </button>
+                  )}
+                </div>
+              )}
+              <Menu
+                open={Boolean(categoryAnchor)}
+                anchorEl={categoryAnchor}
+                onClose={() => setCategoryAnchor(null)}
+                disableScrollLock
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                slotProps={{
+                  paper: {
+                    sx: {
+                      mt: 0.75,
+                      minWidth: 120,
+                      maxHeight: 'min(480px, 70dvh)',
+                      px: 0.75,
+                      border: 0,
+                      borderRadius: '12px',
+                      bgcolor: colors.card,
+                      color: colors.text,
+                      '& .MuiMenuItem-root': {
+                        minHeight: 34,
+                        py: 0,
+                        px: 1.5,
+                        borderRadius: '8px',
+                        fontFamily: MUSIC_FONT_STACK,
+                        fontSize: 13.5,
+                        '&:hover, &.Mui-focusVisible': { bgcolor: colors.highlight },
+                        '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'transparent', color: colors.playing },
                       },
-                      '& .MuiSvgIcon-root': { fontSize: 'min(20px, var(--music-control-height))' },
-                      '& .MuiChip-root': { height: 'min(20px, var(--music-control-height))' },
                     },
-                  })}
-                >
-                  <BoxAny data-testid="music-row-viewport" sx={{ height: tableHeight, minWidth: 760, overflow: 'clip' }}>
-                  <Table
-                    aria-label={`${t('music.title')}: ${pageRange}`}
-                    size="small"
-                    stickyHeader
-                    sx={tableSx}
-                  >
-                    {tableColumns}
-                    <TableHead>
-                      <TableRow sx={{ height: MUSIC_ROW_HEIGHT }}>
-                        {visibleFields.map((field) => (
-                          <TableCell key={field.key} sx={{ bgcolor: 'background.paper', fontWeight: 700, whiteSpace: 'nowrap', py: { md: 0.25 } }}>
-                            {field === primaryField ? (
-                              <Stack direction="row" spacing={1} alignItems="center" sx={{ maxWidth: 'calc(100vw - 67px)' }}>
-                                <span>{fieldLabel(field, language)}</span>
-                                {player}
-                              </Stack>
-                            ) : fieldLabel(field, language)}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                    {displayRows.map((row, rowIndex) => {
-                      const isPreview = rowIndex === MUSIC_PAGE_SIZE;
-                      const isEntry = row.kind === 'directory' || row.kind === 'track';
-                      const selected = isEntry && !isPreview
-                        && isSelected(row.group.id, row.kind === 'track' ? row.record.id : null);
-                      const record = row.kind === 'track' ? row.record : null;
-                      return (
-                        <TableRow
-                          key={row.kind === 'track' ? row.record.id
-                            : row.kind === 'directory' ? row.group.id : `slot-${rowIndex}`}
-                          data-testid={isPreview ? 'music-next-preview'
-                            : row.kind === 'directory' ? 'music-directory-row'
-                              : row.kind === 'blank' ? 'music-empty-row' : undefined}
-                          aria-hidden={isPreview || row.kind === 'blank' ? true : undefined}
-                          ref={(element) => element?.toggleAttribute('inert', isPreview)}
-                          hover={row.kind === 'track' && !isPreview}
-                          tabIndex={row.kind === 'track' && !isPreview ? 0 : undefined}
-                          selected={selected}
-                          aria-selected={isEntry && !isPreview ? selected : undefined}
-                          onClick={row.kind === 'track' && !isPreview
-                            ? () => selectItem(row.group.id, row.record.id) : undefined}
-                          onKeyDown={(event) => {
-                            if (row.kind === 'track' && !isPreview && event.target === event.currentTarget
-                              && (event.key === 'Enter' || event.key === ' ')) {
-                              event.preventDefault();
-                              selectItem(row.group.id, row.record.id);
-                            }
-                          }}
-                          sx={(theme) => ({
-                            height: MUSIC_ROW_HEIGHT,
-                            ...(row.kind === 'directory' && { '&&': { bgcolor: 'action.selected' } }),
-                            cursor: row.kind === 'track' && !isPreview ? 'pointer' : undefined,
-                            ...selectionRowSx(theme),
-                          })}
-                        >
-                          {row.kind === 'directory' ? (
-                          <TableCell
-                            component="th"
-                            scope="row"
-                            colSpan={visibleFields.length}
-                            sx={{ py: { xs: 0.375, md: 0.125 }, borderLeft: '3px solid', borderLeftColor: 'primary.main' }}
-                          >
-                            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0, maxWidth: 'calc(100vw - 67px)' }}>
-                              <ButtonBase
-                                data-testid={!isPreview ? 'music-directory-toggle' : undefined}
-                                ref={(element: HTMLButtonElement | null) => {
-                                  if (isPreview) return;
-                                  if (element) directoryHeadingRefs.current.set(row.group.id, element);
-                                  else directoryHeadingRefs.current.delete(row.group.id);
-                                }}
-                                aria-expanded={expandedGroups.has(row.group.id)}
-                                aria-label={`${t(expandedGroups.has(row.group.id) ? 'music.collapseDirectory' : 'music.expandDirectory')}: ${row.group.directory}`}
-                                onClick={() => toggleGroup(row.group.id)}
-                                sx={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  minHeight: { xs: 32, md: 28 },
-                                  gap: 1.5,
-                                  textAlign: 'left',
-                                  justifyContent: 'flex-start',
-                                  borderRadius: 0.5,
-                                  '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
-                                }}
-                              >
-                              <FolderOutlinedIcon fontSize="small" color="primary" sx={{ flexShrink: 0 }} />
-                              <Typography
-                                variant="body2"
-                                fontWeight={700}
-                                color={isSelected(row.group.id) ? 'primary.main' : 'text.primary'}
-                                title={row.group.directory}
-                                sx={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  whiteSpace: 'nowrap',
-                                  textOverflow: 'ellipsis',
-                                  overflow: 'hidden',
-                                  lineHeight: '20px',
-                                }}
-                              >
-                                {row.group.directory}
-                              </Typography>
-                                {expandedGroups.has(row.group.id)
-                                  ? <ExpandMoreIcon fontSize="small" sx={{ flexShrink: 0 }} />
-                                  : <ChevronRightIcon fontSize="small" sx={{ flexShrink: 0 }} />}
-                              </ButtonBase>
-                              <Tooltip title={t('music.playAlbum')} disableInteractive>
-                                <IconButton
-                                  size="small"
-                                  color="primary"
-                                  aria-label={t('music.playAlbum')}
-                                  onClick={() => {
-                                    selectItem(row.group.id);
-                                    playAlbum(row.group);
-                                  }}
-                                  sx={{
-                                    flexShrink: 0,
-                                    width: { md: 28 },
-                                    height: { md: 28 },
-                                    minWidth: { md: 28 },
-                                    minHeight: { md: 28 },
-                                    p: { md: 0.375 },
-                                    bgcolor: 'background.paper',
-                                    border: '1px solid',
-                                    borderColor: 'divider',
-                                  }}
-                                >
-                                  <PlayArrowIcon fontSize="small" />
-                                </IconButton>
-                              </Tooltip>
-                            </Stack>
-                          </TableCell>
-                          ) : row.kind === 'track' && record ? (
-                            visibleFields.map((field) => (
-                                  <TableCell
-                                    key={field.key}
-                                    title={scalarText(record.data[field.key]) || (field.type === 'tags' ? t('music.uncategorized') : undefined)}
-                                    sx={{
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      whiteSpace: field.type === 'tags' ? 'normal' : 'nowrap',
-                                      fontWeight: 400,
-                                      py: {
-                                        xs: field.type === 'tags' ? 0.5 : 0.375,
-                                        md: field.type === 'tags' ? 0.25 : 0.125,
-                                      },
-                                      ...(field === primaryField && {
-                                        pl: 6,
-                                        position: 'relative',
-                                        '&::before': {
-                                          content: '""',
-                                          position: 'absolute',
-                                          left: 29,
-                                          top: 0,
-                                          bottom: lastMatchingTrackIds.has(record.id) ? '50%' : 0,
-                                          width: '1px',
-                                          bgcolor: 'divider',
-                                          pointerEvents: 'none',
-                                        },
-                                        '&::after': {
-                                          content: '""',
-                                          position: 'absolute',
-                                          left: 29,
-                                          top: '50%',
-                                          width: 16,
-                                          height: '1px',
-                                          bgcolor: 'divider',
-                                          pointerEvents: 'none',
-                                        },
-                                      }),
-                                    }}
-                                  >
-                                    {field === primaryField ? (
-                                      <Stack
-                                        direction="row"
-                                        alignItems="center"
-                                        spacing={1}
-                                        sx={{ minWidth: 0 }}
-                                      >
-                                        <Tooltip title={t('music.playTrack')} disableInteractive>
-                                          <IconButton
-                                            size="small"
-                                            aria-label={t('music.playTrack')}
-                                            onClick={() => void startPlayback(record, [record])}
-                                            sx={{
-                                              flexShrink: 0,
-                                              width: { md: 28 },
-                                              height: { md: 28 },
-                                              minWidth: { md: 28 },
-                                              minHeight: { md: 28 },
-                                              p: { md: 0.5 },
-                                            }}
-                                          >
-                                            <PlayArrowIcon fontSize="small" />
-                                          </IconButton>
-                                        </Tooltip>
-                                        <Typography
-                                          noWrap
-                                          variant="body2"
-                                          fontWeight={record.id === current?.id ? 700 : 400}
-                                          color={record.id === current?.id || isSelected(row.group.id, record.id) ? 'primary.main' : 'text.primary'}
-                                        >
-                                          {renderValue(record, field)}
-                                        </Typography>
-                                      </Stack>
-                                    ) : renderValue(record, field)}
-                                  </TableCell>
-                                ))
-                          ) : row.kind === 'empty' ? (
-                          <TableCell colSpan={visibleFields.length} align="center" sx={{ py: 0 }}>
-                            <Typography color="text.secondary">
-                              {!catalog && error ? error : t('music.empty')}
-                            </Typography>
-                          </TableCell>
-                          ) : (
-                            visibleFields.map((field) => (
-                              <TableCell key={field.key} sx={{ p: 0 }} />
-                            ))
-                          )}
-                        </TableRow>
-                      );
-                    })}
-                    </TableBody>
-                  </Table>
-                  </BoxAny>
-                </TableContainer>
-            </Paper>
-            <BoxAny
-              data-testid="music-pagination"
-              sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 32, flexShrink: 0 }}
-            >
-              <Pagination
-                disabled={loading || filteredRecords.length === 0}
-                count={pageCount}
-                page={currentPage}
-                onChange={(_, nextPage) => setPage(nextPage)}
-                color="primary"
-                size="small"
-                siblingCount={1}
-                boundaryCount={1}
-                sx={{
-                  '& .MuiPagination-ul': { flexWrap: 'nowrap' },
-                  '& .MuiPaginationItem-root': { mx: 0.125, height: 28, minHeight: 28, minWidth: 26, px: 0.5 },
+                  },
                 }}
-                aria-label={t('music.pagination')}
-                getItemAriaLabel={(type, targetPage) => type === 'page'
-                  ? t('music.goToPage').replace('{page}', String(targetPage))
-                  : ['first', 'last', 'previous', 'next'].includes(type)
-                    ? t(`music.${type}Page`)
-                    : t('music.pagination')}
-              />
-            </BoxAny>
-          </Stack>
-        </Container>
+              >
+                <MenuItem selected={category === null} onClick={() => chooseCategory(null)}>
+                  {t('music.all')}
+                </MenuItem>
+                {categories.map((value) => (
+                  <MenuItem key={value} selected={category === value} onClick={() => chooseCategory(value)}>
+                    {value || t('music.uncategorized')}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </div>
+            <div className="card albums" ref={albumsRef} aria-busy={loading} data-testid="music-albums">
+              {loading && <LinearProgress className="loading" />}
+              {!loading && matches.length === 0 && (
+                <div className="message">{t(catalog ? 'music.empty' : 'music.loadFailed')}</div>
+              )}
+              {rows.map((row) => (
+                <React.Fragment key={row.group.id}>
+                  {renderAlbum(row.group)}
+                  {row.tracks.map((record) => renderSong(row.group, record))}
+                </React.Fragment>
+              ))}
+              {preview && (
+                <div
+                  aria-hidden="true"
+                  data-testid="music-next-preview"
+                  ref={(element) => { element?.toggleAttribute('inert', true); }}
+                >
+                  {preview.kind === 'track'
+                    ? renderSong(preview.group, preview.record)
+                    : renderAlbum(preview.group)}
+                </div>
+              )}
+            </div>
+            <nav className="pages" aria-label={t('music.pagination')}>
+              {pageCount > 1 && (
+                <ul>
+                  {pageItems.map(({ type, page: target, selected, disabled, onClick }) => {
+                    if (type === 'start-ellipsis' || type === 'end-ellipsis') return <li key={type}>…</li>;
+                    const isPage = type === 'page';
+                    return (
+                      <li key={isPage ? target : type}>
+                        <button
+                          type="button"
+                          aria-label={isPage ? t('music.goToPage').replace('{page}', String(target))
+                            : t(type === 'previous' ? 'music.previousPage' : 'music.nextPage')}
+                          aria-current={selected ? 'page' : undefined}
+                          disabled={disabled}
+                          onClick={onClick}
+                        >
+                          {isPage ? target : type === 'previous' ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </nav>
+          </div>
+          {!compact && (
+            <section className="card detail" data-testid="music-album">
+              {selectedGroup && (
+                <>
+                  <div className="heading">
+                    <button
+                      type="button"
+                      className="play-all"
+                      aria-label={t('music.playAlbum')}
+                      title={t('music.playAlbum')}
+                      onClick={() => playAlbum(selectedGroup)}
+                    >
+                      <PlayArrowIcon />
+                    </button>
+                    <h1 title={selectedGroup.directory}>{selectedGroup.directory}</h1>
+                    <span className="side">{songCount(selectedGroup)}</span>
+                  </div>
+                  <div className="songs" key={selectedGroup.id}>
+                    {matchesByGroup.get(selectedGroup.id)?.map((record) => renderSong(selectedGroup, record))}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+          <MusicPlayerBar
+            player={player}
+            colors={colors}
+            compact={compact}
+            title={current ? titleOf(current) : ''}
+            album={currentGroup?.directory ?? ''}
+            canStart={Boolean(selectedGroup)}
+            onStart={() => { if (selectedGroup) playAlbum(selectedGroup); }}
+            onShowCurrent={showCurrent}
+          />
+        </div>
       </BoxAny>
 
       {/* One element for the whole session: mobile browsers only let an element the user started keep playing. */}
-      <audio
-        ref={audioRef}
-        preload="auto"
-        onLoadedMetadata={handleLoadedMetadata}
-        onTimeUpdate={handleTimeUpdate}
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
-        onEnded={() => { if (!advancingRef.current) playAdjacent(1); }}
-        onError={() => setError(t('music.playFailed'))}
-      />
+      <audio ref={player.audioRef} {...player.audioProps} />
     </>
   );
 };

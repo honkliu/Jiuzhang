@@ -13,21 +13,6 @@ export function fieldValues(record: MusicCatalogRecord, field: MusicCatalogField
   return values.length === 0 && field.type === 'tags' ? [''] : values;
 }
 
-export function trackFields(fields: MusicCatalogField[]): MusicCatalogField[] {
-  return fields.filter((field) =>
-    field.visible !== false
-    && !['album', 'directory', 'format', 'trackNumber'].includes(field.role ?? '')
-    && !['album', 'directory', 'format', 'trackNumber'].includes(field.key))
-    .sort((a, b) => {
-      const order = (field: MusicCatalogField) => {
-        if (field.primary || field.role === 'title' || field.key === 'title') return 0;
-        if (field.type === 'tags' || field.key === 'tags') return 1;
-        return 2;
-      };
-      return order(a) - order(b);
-    });
-}
-
 export function filterMusicRecords(
   records: MusicCatalogRecord[],
   searchableFields: MusicCatalogField[],
@@ -51,6 +36,22 @@ export interface MusicAlbumGroup {
 }
 
 export const MUSIC_PAGE_SIZE = 20;
+// The cut-off last row shows that the list goes on.
+export const MUSIC_VISIBLE_ROWS = MUSIC_PAGE_SIZE + 0.6;
+
+/** Albums found through a song's own text, not only through the album name or category. */
+export function albumsWithMatchingSongs(
+  groups: MusicAlbumGroup[],
+  matches: MusicCatalogRecord[],
+  songFields: MusicCatalogField[],
+  search: string,
+): Set<string> {
+  if (!search.trim()) return new Set();
+  const ids = new Set(filterMusicRecords(matches, songFields, [], search, {}).map((record) => record.id));
+  return new Set(groups
+    .filter((group) => group.records.some((record) => ids.has(record.id)))
+    .map((group) => group.id));
+}
 
 export function paginateMusicGroups(
   groups: MusicAlbumGroup[],
@@ -64,6 +65,7 @@ export function paginateMusicGroups(
   };
   const pages: { rows: DirectoryRows[]; rowCount: number }[] = [{ rows: [], rowCount: 0 }];
   const groupPages = new Map<string, number>();
+  const trackPages = new Map<string, number>();
   for (const group of groups) {
     const matchesInGroup = group.records.filter((record) => matches.has(record.id));
     if (matchesInGroup.length === 0) continue;
@@ -78,6 +80,7 @@ export function paginateMusicGroups(
       if (!groupPages.has(group.id)) groupPages.set(group.id, pages.length);
       const chunk = tracks.slice(offset, offset + MUSIC_PAGE_SIZE - target.rowCount - 1);
       target.rows.push({ group, showDirectory: true, tracks: chunk });
+      for (const record of chunk) trackPages.set(record.id, pages.length);
       target.rowCount += 1 + chunk.length;
       offset += chunk.length;
     } while (offset < tracks.length);
@@ -95,7 +98,7 @@ export function paginateMusicGroups(
       : { kind: 'directory' as const, group: nextGroup.group }
     : null;
   return {
-    rows: selected.rows, preview, totalRows, pageCount, currentPage, groupPages,
+    rows: selected.rows, preview, totalRows, pageCount, currentPage, groupPages, trackPages,
     firstRow: totalRows === 0 ? 0 : precedingRows + 1,
     lastRow: precedingRows + selected.rowCount,
   };

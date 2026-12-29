@@ -110,125 +110,28 @@ KanKan/
 
 ## Music library
 
-- Tracks are grouped by album and directory. A full-width directory heading and
-  album-play button appear once above each group's individual track rows.
-  Track columns are Track, Categories, Performer; there are no album or directory
-  columns. Hover truncated names to see the full text.
-- Directory headings use a folder icon, a stronger title band, and a separate
-  album-play control. Lighter track labels are indented beneath them with tree
-  connectors, making parent/child ownership explicit. Directory and song rows
-  share the same compact height: mobile measures the available table height and
-  divides it by 21.6 (header plus 20.6 content rows), while desktop retains its
-  32-36px viewport-adjusted rows. Mobile uses a `100dvh` page with fixed header,
-  search and footer space plus safe-area padding; row icons, buttons and chips
-  shrink to fit so the complete page fits one screen as browser controls resize.
-  This dense mobile layout trades smaller touch targets for showing all 20.6 rows.
-  Desktop toolbar/gaps and reserved player space are smaller
-  so twenty rows and pagination fit a 900px-tall desktop viewport without page
-  scrolling, including during playback. Long directory titles use single-line
-  ellipsis with the full name available on hover.
-- Selecting a song row or directory shows a persistent theme-colored highlight,
-  title color, and left accent without changing row geometry. Song rows can also
-  be selected with Enter/Space; selection alone does not start playback. Playback
-  buttons select their song/directory. Selection survives filtering and pagination,
-  is distinct from hover/focus, and never highlights unrelated off-page rows.
-- The single-row toolbar contains search, category selection, and an expand/collapse
-  all button, with compact 32px desktop/36px mobile inputs and minimal outer padding.
-  Directories start collapsed; clicking a directory heading (or using
-  Enter/Space) toggles only that directory. Its playback button never toggles it.
-  Global toggling applies to all pages and returns to page one. A nonempty search
-  or category selection (from the dropdown or a song's category chip) temporarily
-  expands matching directories to reveal their songs. Clearing both search and
-  category restores the prior expansion state, except a chosen result's directory
-  stays expanded. Clicking a song title/play button, album play button, or expanding
-  a filtered directory selects it: clearing a filter opens that directory's page
-  and brings its heading into view if it still matches. Clearing just one keeps the other
-  filter's matches expanded. Manual toggles during filtering affect only those
-  results, and changing either filter expands its matches again. Individual
-  states persist across pagination. Collapsing intentionally removes track
-  space and recalculates pagination, without changing filters or playback queues.
-- Pagination allows at most 20 **visible rows** per page: each directory heading
-  counts once, and only expanded tracks count. Expanding a directory keeps it
-  in place and fills the remaining space with its matching songs. Remaining songs
-  continue on subsequent pages, with their heading repeated at the top of each
-  continuation page (also counted toward the 20-row limit). Once those songs end,
-  subsequent directories fill the remaining space on that page. This applies
-  equally to directories with more than 20 songs; only the last page may be short.
-  Every page reserves space for all 20 rows, filling shorter lists with empty
-  grid rows aligned with the table columns. Headers, song rows and empty rows
-  share vertical column dividers; directory headings still span the full width,
-  so playback and page controls stay at the same bottom position. Padding rows
-  are non-interactive, hidden from assistive technology, and excluded from counts.
-  This also
-  applies to small catalogs, collapsed directories, filtered and empty results.
-  An additional clipped 0.6-row previews the next directory or song without
-  adding to the 20-entry limit or counts. When entry 20 is expanded, this preview
-  shows its first song (skipping the continuation heading); the next page still
-  repeats the heading and shows the song normally. Previews are display-only and
-  use the same rendering as real rows: folder colors/icons and song indentation,
-  play icons and category chips, with the top 60% of the normal row visible.
-  The row viewport clips without internal scrolling, so category changes and
-  selection focus always leave twenty complete rows above the bottom preview;
-  the first row is never cropped to expose the end of the preview.
-  Rendering uses one list of 21 normal row slots in a single table body, clipped
-  to 20.6 rows. Unused slots are blank; slot 21 is always display-only. This keeps
-  alternating colors continuous: a blank preview matches row 19, not row 20.
-  Song tree connectors continue through page boundaries and the preview; only
-  the directory's final matching song ends its connector halfway down the row.
-  Previews are inert and hidden from assistive technology; the 0.6-row space is reserved on the last
-  page too.
-  Songs are not repeated. The table's accessible label includes its row range
-  and count, including continuation headings but excluding unused space and hidden songs.
-  Pages are clamped when collapsing removes later pages.
-  Compact pagination buttons stay on one line, including on narrow screens;
-  desktop shows the current page, its next neighbor, and the final page, with
-  an ellipsis for skipped pages (for example, `20 21 ... 50`). Mobile shows the
-  current and final page with the gap ellipsis. Previous/next controls remain;
-  the final page number is directly clickable.
-  Search/category changes return to the first page unless clearing a filter
-  returns to a selected directory. The compact table matches
-  the Stocks page, with category content limited to roughly ten Chinese characters
-  in width instead of a vertically scrolling virtual list.
-- Search reserves its clear-button space; categories are reset with All. Opening a filter
-  menu does not lock the page scrollbar or change column widths. While the music
-  page is mounted, the body reserves its vertical scrollbar gutter so expanding
-  or collapsing directories cannot shift the page horizontally. The table keeps
-  its header and a fixed 20-row page footprint across pagination, directory
-  expansion/collapse, and searching/filtering;
-  clearing a category retains the selected directory and focus just like clearing
-  search, without the category menu restoring focus/scroll to the toolbar.
-  Pagination remains in place. The compact footer omits visible row-range text
-  on both mobile and desktop, placing playback beside pagination.
-  Time, progress, playback buttons and page controls share one line,
-  with matching 28px control heights and a shared vertical center, including
-  touch-device slider styling. The track title is hidden without occupying space
-  on mobile.
-  without a floating player or volume control. Seeking and elapsed/total time
-  remain available; the desktop title is right-aligned next to time and progress.
-  Empty playback space is reserved before playback starts so the footer does not move.
-  Fixed page-control columns and a balancing desktop spacer, plus fixed time widths,
-  keep playback controls and the seek bar from moving horizontally as pages change.
-  On desktop, equal flexible columns flank the time/progress/transport cluster
-  to center it within the playback area rather than pushing it toward pagination.
-  Bottom safe-area padding is retained. Errors appear in a dismissible notification without
-  pushing the table down.
-- The button next to a track plays only that track (including its CUE segment).
-  The button next to the directory plays the entire album in track order, even
-  when pagination, a search, or a filter hides some of its tracks.
-- Format and track-number fields are not displayed; track numbers still determine
-  album playback order. Albums with the same name in different directories stay
-  separate.
-- Tracks without category tags appear as **Uncategorized / 未分类** and can be
-  found using the category filter or category chip. No categories are inferred
-  from album names.
+- The page is a list of albums (one per audio folder), 20 per page. The cut-off
+  21st row shows that the list goes on. Row height follows the screen, so a page
+  of albums, the pager and the player fit without scrolling the page.
+- On a computer the albums are on the left and the chosen album's songs on the
+  right. On a phone an album opens in place; its songs count toward the 20 rows.
+- Search covers albums and songs, and can be combined with a category. On a phone,
+  albums with a matching song title or performer open by themselves. Clearing a
+  filter returns to the album chosen while it was set. Songs without a category
+  are listed under **Uncategorized / 未分类**.
+- Tapping a song plays it and continues through the whole album in track order,
+  even when a filter hides some of its songs. Tapping the playing song pauses it.
+  Tapping the title in the player returns to the playing album.
+- The loop button switches between play in order, repeat album and repeat song.
+  The computer layout also has a volume button. Both settings are kept in the
+  browser. iPhone and iPad do not let a web page change the volume, so the button
+  is hidden there; phones use their volume keys.
+- The page uses PingFang SC on Apple devices and Microsoft YaHei on Windows; other
+  systems use their own sans-serif font.
 
-Run focused catalog regression tests from `client` with
-`node --test tests/musicCatalog.test.cjs`.
-With Vite running, the browser layout regression can be run using an existing
-Playwright `page`: `await require('./tests/musicLayout.browser.cjs')(page)`.
-It uses isolated request fixtures with the real application CSS and skin, checks
-desktop/tablet/mobile layout changes to a 1px tolerance, and removes its routes
-afterward. No login or backend writes are required.
+From `client`, `node --test tests/musicCatalog.test.cjs` tests grouping, filtering
+and paging. With Vite running, `node tests/musicPage.browser.cjs [origin]` checks
+layout and playback in a browser, using its own sample albums (no login needed).
 
 ## 🛠️ Setup Instructions
 

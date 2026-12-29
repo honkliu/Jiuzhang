@@ -78,17 +78,6 @@ test('missing album or directory metadata uses audio directories without merging
   );
 });
 
-test('track columns omit album, directory, format, track number and hidden fields', () => {
-  assert.deepEqual(catalog.trackFields(fields).map((field) => field.key), [
-    'title', 'tags', 'performer',
-  ]);
-  assert.deepEqual(catalog.trackFields([
-    { key: 'custom-order', role: 'trackNumber' },
-    { key: 'custom-album', role: 'album' },
-    { key: 'custom-path', role: 'directory' },
-  ]), []);
-});
-
 test('missing, null, empty-array and empty-string categories are all uncategorized', () => {
   for (const value of [undefined, null, [], '', ['']]) {
     const record = makeRecord('empty', 'Folder', 'Album', 1, value);
@@ -170,7 +159,7 @@ test('pagination operates on filtered songs without empty groups or skipped matc
   assert.equal(lastPage.rows[0].group.records.length, 42);
   assert.deepEqual(catalog.paginateMusicGroups(groups, [], 1, expanded), {
     rows: [], preview: null, totalRows: 0, pageCount: 1, currentPage: 1,
-    groupPages: new Map(), firstRow: 0, lastRow: 0,
+    groupPages: new Map(), trackPages: new Map(), firstRow: 0, lastRow: 0,
   });
 });
 
