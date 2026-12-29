@@ -34,7 +34,7 @@ import {
 } from '@mui/icons-material';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { roomCall, useRoomCall } from '@/services/roomCall.service';
-import { MAX_CHAT_TEXT, RoomCall, SELF_TILE, capturesWholeMonitor, fitGrid, mainTile, type RoomLayout, type RoomParticipant, type RoomRoute } from '@/lib/roomCall';
+import { MAX_CHAT_TEXT, RoomCall, SELF_TILE, fitGrid, mainTile, type RoomLayout, type RoomParticipant, type RoomRoute } from '@/lib/roomCall';
 import { CallPip } from './CallPip';
 import { VideoTile, type TileModel } from './VideoTile';
 import { BAR_SPACE, glass, offButton, pill, roundButton, smallButton } from './callStyles';
@@ -291,14 +291,13 @@ export const RoomCallHost: React.FC = () => {
     setLayout((value) => (value === 'grid' ? 'speaker' : value));
   }, [screenIds.join()]);
 
-  // Your own shared screen is a small picture too, except a whole monitor: the picture would be on
-  // that monitor and repeat itself endlessly.
   const sharedStream = call.sharedScreen?.stream ?? null;
-  const previewShown = !!sharedStream && !capturesWholeMonitor(sharedStream);
   const [picking, setPicking] = useState(false);
   const pip = useCallPip(sharedStream, picking);
   useLayoutEffect(() => {
-    if (!sharedStream) setPinned((value) => (value === OWN_SCREEN_TILE ? null : value));
+    // The single layout hides every small picture.
+    if (sharedStream) setLayout((value) => (value === 'solo' ? 'speaker' : value));
+    else setPinned((value) => (value === OWN_SCREEN_TILE ? null : value));
   }, [sharedStream]);
 
   const lastMessage = call.messages.length ? call.messages[call.messages.length - 1] : null;
@@ -476,7 +475,8 @@ export const RoomCallHost: React.FC = () => {
   // The floating window shows the people, not the AI assistant; alone, it shows yourself.
   const pipPeople = tiles.filter((tile) => !tile.self && !tile.agent).map((tile) => ({ ...tile, route: null }));
   const pipTiles = pipPeople.length ? pipPeople : tiles.slice(0, 1);
-  if (previewShown) {
+  // Your own shared screen is a small picture too.
+  if (sharedStream) {
     tiles.push({
       key: OWN_SCREEN_TILE,
       testId: 'room-call-tile-own-screen',
@@ -501,7 +501,7 @@ export const RoomCallHost: React.FC = () => {
     });
   }
   // It becomes the large picture only when you pick it.
-  const main = previewShown && pinned === OWN_SCREEN_TILE ? pinned : mainTile(call.participants.map((p) => p.id), pinned);
+  const main = sharedStream && pinned === OWN_SCREEN_TILE ? pinned : mainTile(call.participants.map((p) => p.id), pinned);
   const mainModel = tiles.find((tile) => tile.key === main) ?? tiles[0];
   const others = tiles.filter((tile) => tile !== mainModel);
   // Equal tiles keep the camera's shape and are as large as the window allows: no face is cut off.
