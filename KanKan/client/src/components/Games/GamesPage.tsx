@@ -559,10 +559,10 @@ const TetrisGame: React.FC = () => {
               </BoxAny>
             )}
           </BoxAny>
-          <BoxAny sx={{ position: 'absolute', left: { xs: 12, sm: 16 }, top: '50%', transform: 'translateY(-50%)', minWidth: 40, textAlign: 'center', color: 'rgba(255,236,204,0.9)', fontSize: { xs: 18, sm: 22 }, fontWeight: 900, fontVariantNumeric: 'tabular-nums', textShadow: '0 2px 10px rgba(0,0,0,0.45)' }}>
+          <BoxAny sx={{ position: 'absolute', left: { xs: 12, sm: 16 }, top: '50%', transform: 'translateY(-50%)', minWidth: 40, textAlign: 'center', color: 'rgba(255,236,204,0.9)', fontSize: 22, fontWeight: 900, fontVariantNumeric: 'tabular-nums', textShadow: '0 2px 10px rgba(0,0,0,0.45)' }}>
             {score}
           </BoxAny>
-          <BoxAny sx={{ position: 'absolute', right: { xs: 18, sm: 22 }, bottom: { xs: 12, sm: 16 }, minWidth: 40, textAlign: 'center', color: 'rgba(255,236,204,0.9)', fontSize: { xs: 18, sm: 22 }, fontWeight: 900, fontVariantNumeric: 'tabular-nums', textShadow: '0 2px 10px rgba(0,0,0,0.45)' }}>
+          <BoxAny sx={{ position: 'absolute', right: { xs: 18, sm: 22 }, bottom: { xs: 12, sm: 16 }, minWidth: 40, textAlign: 'center', color: 'rgba(255,236,204,0.9)', fontSize: 22, fontWeight: 900, fontVariantNumeric: 'tabular-nums', textShadow: '0 2px 10px rgba(0,0,0,0.45)' }}>
             {lines}
           </BoxAny>
           <BoxAny
@@ -944,7 +944,7 @@ const SudokuGame: React.FC = () => {
                           backgroundImage: ancientPaperBackground,
                           color: fixed ? '#3f2b17' : '#7c3f1d',
                           fontWeight: fixed ? 900 : 700,
-                          fontSize: { xs: 21, sm: 30 },
+                          fontSize: 30,
                           '&:hover': { backgroundColor: isSelected ? '#dfc391' : '#ead6ad' },
                         }}
                       >
@@ -966,7 +966,7 @@ const SudokuGame: React.FC = () => {
                 key={index + 1}
                 variant={(pencilMode ? selectedNotes.includes(index + 1) : selectedValue === index + 1) ? 'contained' : 'outlined'}
                 onClick={() => setCell(index + 1)}
-                sx={{ ...keypadButtonSx, fontSize: { xs: 20, sm: 22 }, fontWeight: 900 }}
+                sx={{ ...keypadButtonSx, fontSize: 22, fontWeight: 900 }}
               >
                 {index + 1}
               </Button>

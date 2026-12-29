@@ -273,7 +273,7 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
   const textStyle = {
     whiteSpace: 'pre-wrap',
     lineHeight: 1.45,
-    fontSize: isMobile ? '0.9rem' : '1rem',
+    fontSize: '1rem',
     fontFamily: "'STKaiti', 'KaiTi', 'STSong', 'SimSun', 'Noto Serif SC', serif",
   };
 

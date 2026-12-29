@@ -83,7 +83,7 @@ const headerNavButtonSx = {
 };
 
 const headerNavMenuItemSx = {
-  fontSize: { xs: '0.82rem', sm: '0.88rem', md: '0.92rem' },
+  fontSize: '0.875rem',
   fontWeight: 500,
   minHeight: 'auto',
   py: { xs: 0.7, sm: 0.8 },
@@ -95,12 +95,7 @@ const headerUtilityButtonSx = {
   minWidth: 30,
 };
 
-interface AppHeaderProps {
-  onToggleSidebar?: () => void;
-  sidebarOpen?: boolean;
-}
-
-export const AppHeader: React.FC<AppHeaderProps> = () => {
+export const AppHeader: React.FC = () => {
   const theme = useTheme();
   const isCompactNav = useMediaQuery(theme.breakpoints.down('md'));
   const isHoverCapable = useMediaQuery('(hover: hover) and (pointer: fine)');

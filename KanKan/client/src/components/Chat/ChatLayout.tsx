@@ -38,6 +38,8 @@ import { chatService } from '@/services/chat.service';
 // Work around TS2590 (“union type too complex”) from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
 const CHAT_LAYOUT_STATE_KEY = 'kankan.chat.layoutState';
+/** Below this window width the chat list and the chat take turns instead of sitting side by side. */
+const SPLIT_VIEW_MIN_WIDTH = 640;
 
 function readSavedActiveChatId() {
   try {
@@ -60,12 +62,14 @@ export const ChatLayout: React.FC = () => {
   const messageColorStyles = useMemo(() => ({ ':root': messageColorVariables(chatTheme) }), [chatTheme]);
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   // noSsr: read the real width on the first render so mobile never restores the last chat by mistake.
-  const isCompact = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
+  const isCompact = useMediaQuery(theme.breakpoints.down(SPLIT_VIEW_MIN_WIDTH), { noSsr: true });
   const dispatch = useDispatch<AppDispatch>();
   const { activeChat, chats } = useSelector((state: RootState) => state.chat);
   const myUserId = useSelector((state: RootState) => state.auth.user?.id);
   const { t } = useLanguage();
-  const [showSidebar, setShowSidebar] = useState(true);
+  // The user's own choice in the side-by-side view; a narrow window never changes it.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [listOpenInCompact, setListOpenInCompact] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
 
   const activeChatIdRef = useRef<string | null>(null);
@@ -300,23 +304,13 @@ export const ChatLayout: React.FC = () => {
     };
   }, [dispatch]);
 
-  // On compact/mobile, open the chat window when a different chat becomes active (e.g. created elsewhere).
+  // The compact view shows the open chat unless the user went back to the list.
   // Depend on the id only: chat metadata refreshes replace the object and must not fold the list again.
   const activeChatId = activeChat?.id;
   useEffect(() => {
-    if (isCompact && activeChatId) {
-      setShowSidebar(false);
-    }
+    setListOpenInCompact(false);
   }, [isCompact, activeChatId]);
-
-  const handleChatSelected = () => {
-    if (isCompact) setShowSidebar(false);
-  };
-
-
-  const handleBackToList = () => {
-    setShowSidebar(true);
-  };
+  const showSidebar = isCompact ? listOpenInCompact || !activeChatId : !sidebarCollapsed;
 
   const appHeaderHeight = 56;
   const panelSx = isMobile ? null : { borderRadius: '12px', overflow: 'hidden' };
@@ -355,7 +349,7 @@ export const ChatLayout: React.FC = () => {
         overflow: 'hidden',
       }}
     >
-      <AppHeader onToggleSidebar={() => setShowSidebar((prev) => !prev)} sidebarOpen={showSidebar} />
+      <AppHeader />
       <GlobalStyles styles={messageColorStyles} />
       <ThemeProvider theme={chatTheme}>
       <BoxAny
@@ -380,10 +374,10 @@ export const ChatLayout: React.FC = () => {
         {showSidebar ? (
           <ChatSidebar
             onNewChat={() => setNewChatOpen(true)}
-            onChatSelected={handleChatSelected}
-            onCollapse={() => setShowSidebar(false)}
+            onChatSelected={() => setListOpenInCompact(false)}
+            onCollapse={isCompact ? undefined : () => setSidebarCollapsed(true)}
             sx={{
-              width: isCompact ? '100%' : 280,
+              width: isCompact ? '100%' : 'clamp(200px, 30vw, 280px)',
               flexShrink: 0,
               height: '100%',
               minHeight: 0,
@@ -406,7 +400,7 @@ export const ChatLayout: React.FC = () => {
               pt: 1,
             }}
           >
-            <IconButton onClick={() => setShowSidebar(true)} title={t('chat.sidebarExpand')} size="small">
+            <IconButton onClick={() => setSidebarCollapsed(false)} title={t('chat.sidebarExpand')} size="small">
               <KeyboardDoubleArrowRightIcon />
             </IconButton>
           </BoxAny>
@@ -415,7 +409,7 @@ export const ChatLayout: React.FC = () => {
         {/* Main Chat Window */}
         {(!isCompact || !showSidebar) && (
           <ChatWindow
-            onBack={isCompact ? handleBackToList : undefined}
+            onBack={isCompact ? () => setListOpenInCompact(true) : undefined}
             sx={{ flexGrow: 1, minWidth: 0, minHeight: 0, height: '100%', ...panelSx }}
           />
         )}

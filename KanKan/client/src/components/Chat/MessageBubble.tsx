@@ -13,7 +13,7 @@ import { MediaReferenceBadge } from '@/components/Shared/MediaReferenceBadge';
 import { renderChatMarkdown } from '@/components/Shared/chatMarkdown';
 import { LiveTheme } from '@/skins/StaticTheme';
 import { findCodeFences, mapOutsideCodeFences } from '@/utils/codeFences';
-import { chatSmallTextSize, chatTextSize } from './chatTheme';
+import { chatLineHeight, chatSmallTextSize, chatTextSize } from './chatTheme';
 
 // Work around TS2590 ("union type too complex") from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
@@ -261,7 +261,7 @@ const plainTextSx = {
   maxWidth: '100%',
   overflowWrap: 'anywhere' as const,
   fontSize: chatTextSize,
-  lineHeight: 1.5,
+  lineHeight: chatLineHeight,
   '& .katex-display': { margin: '0.5em 0', overflowX: 'auto', overflowY: 'hidden' },
   '& .katex': { fontSize: '1.1em' },
   '& table': { display: 'block', width: '100%', maxWidth: '100%', overflowX: 'auto', borderCollapse: 'collapse', margin: '8px 0' },
@@ -278,7 +278,7 @@ const markdownSx = {
   maxWidth: '100%',
   overflowWrap: 'anywhere' as const,
   fontSize: chatTextSize,
-  lineHeight: 1.5,
+  lineHeight: chatLineHeight,
   '& .katex-display': { margin: '0.5em 0', overflowX: 'auto', overflowY: 'hidden' },
   '& .katex': { fontSize: '1.1em' },
   '& p': { margin: '0.4em 0' },
@@ -316,7 +316,7 @@ const compactContentSx = {
 };
 
 const denseContentSx = {
-  fontSize: '0.84375rem',
+  fontSize: '0.875rem',
   lineHeight: 1.45,
   '& p': { margin: '0.36em 0' },
   '& p:first-of-type': { marginTop: 0 },

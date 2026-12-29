@@ -179,6 +179,7 @@ export function musicPageSx(colors: MusicColors, compact: boolean) {
     },
 
     '& .album': {
+      fontSize: 15,
       '& .open': { flex: 1, minWidth: 0, height: '100%', display: 'flex', alignItems: 'center' },
       '& .side': { ml: 'auto', pl: '14px', display: 'flex', alignItems: 'center', gap: '4px' },
       '& .side svg': { fontSize: 16 },
@@ -197,9 +198,11 @@ export function musicPageSx(colors: MusicColors, compact: boolean) {
       }),
     },
     '& .song': compact ? {
+      fontSize: 14,
       pl: '24px',
       '& .performer': { ...ellipsis, ml: '8px', flexShrink: 0, maxWidth: '40%', fontSize: 11.5, color: colors.secondary },
     } : {
+      fontSize: 14,
       width: 'calc(100% - 24px)',
       mx: '12px',
       borderRadius: '8px',
@@ -269,7 +272,7 @@ export function musicPageSx(colors: MusicColors, compact: boolean) {
       '& .from': {
         ...ellipsis,
         display: 'block',
-        fontSize: compact ? 10.5 : 11.5,
+        fontSize: 11.5,
         lineHeight: compact ? '15px' : '17px',
         color: colors.secondary,
         fontVariantNumeric: 'tabular-nums',

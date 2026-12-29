@@ -63,7 +63,7 @@ import { ChatRoom3D } from './ChatRoom3D';
 import { ChatRoom2D } from './ChatRoom2D';
 import { ChatRoom4D, backgroundStampFor, type ComicParticipant } from './ChatRoom4D';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { chatSmallTextSize, chatTextSize, messageTheme } from './chatTheme';
+import { chatLineHeight, chatSmallTextSize, chatTextSize, messageTheme } from './chatTheme';
 
 // Work around TS2590 (“union type too complex”) from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
@@ -1074,7 +1074,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
               '& textarea': {
                 paddingTop: '0 !important',
                 paddingBottom: '0 !important',
-                lineHeight: 1.5,
+                lineHeight: chatLineHeight,
                 boxSizing: 'border-box',
               },
             },
@@ -1315,7 +1315,7 @@ const ChatInputPanel: React.FC<ChatInputPanelProps> = React.memo(({
                       py: 0.25,
                       borderRadius: '8px',
                       cursor: 'pointer',
-                      fontSize: '0.78125rem',
+                      fontSize: '0.8125rem',
                       color: idx === commandSelectedIndex ? 'text.primary' : 'text.secondary',
                       bgcolor: idx === commandSelectedIndex ? 'chat.incoming' : 'transparent',
                     }}
@@ -2877,7 +2877,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
             />
           )}
           <BoxAny sx={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden' }}>
-            <Typography variant="subtitle1" fontWeight={500} noWrap sx={{ fontSize: '0.90625rem', lineHeight: '20px' }}>
+            <Typography variant="subtitle1" fontWeight={600} noWrap sx={{ fontSize: chatTextSize, lineHeight: '20px' }}>
               {activeChatTitle || activeChat.name}
             </Typography>
             <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', fontSize: chatSmallTextSize, lineHeight: '16px' }}>

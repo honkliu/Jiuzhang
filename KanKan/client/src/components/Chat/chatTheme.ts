@@ -28,8 +28,10 @@ declare module '@mui/material/styles' {
   }
 }
 
-export const chatTextSize = { xs: '0.90625rem', sm: '0.84375rem' };
-export const chatSmallTextSize = '0.71875rem';
+/** Matches Teams at every width: 14px on 20px lines, and 12px for small text. */
+export const chatTextSize = '0.875rem';
+export const chatLineHeight = 20 / 14;
+export const chatSmallTextSize = '0.75rem';
 
 /** WeChat and Midnight share the Music page's colours; the other skins keep their own. */
 const basePalettes: Partial<Record<Skin['id'], PaletteOptions>> = {

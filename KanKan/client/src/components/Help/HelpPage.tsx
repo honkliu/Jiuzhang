@@ -17,14 +17,14 @@ const markdownSx = {
   fontSize: 15,
   lineHeight: 1.72,
   '& h1': {
-    fontSize: { xs: 24, sm: 30 },
+    fontSize: 30,
     lineHeight: 1.2,
     mt: 0,
     mb: 2.25,
     letterSpacing: 0,
   },
   '& h2': {
-    fontSize: { xs: 18, sm: 20 },
+    fontSize: 20,
     lineHeight: 1.3,
     mt: 3,
     mb: 1,

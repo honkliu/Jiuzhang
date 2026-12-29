@@ -11,7 +11,6 @@ import {
   InputBase,
   SxProps,
   Theme,
-  useMediaQuery,
   useTheme,
 } from '@mui/material';
 import {
@@ -59,7 +58,6 @@ interface ChatSidebarProps {
 
 export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelected, onCollapse, sx }) => {
   const theme = useTheme();
-  const isCompact = useMediaQuery(theme.breakpoints.down('md'));
   const dispatch = useDispatch<AppDispatch>();
   const { chats, activeChat, loading } = useSelector((state: RootState) => state.chat);
   const { user } = useSelector((state: RootState) => state.auth);
@@ -195,7 +193,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onNewChat, onChatSelec
             sx={{ fontSize: chatTextSize, '& input': { p: 0 }, '& input::placeholder': { color: 'chat.faint', opacity: 1 } }}
           />
         </BoxAny>
-        {onCollapse && !isCompact && (
+        {onCollapse && (
           <IconButton onClick={onCollapse} title={t('nav.collapse')} size="small" sx={sidebarHeaderActionButtonSx}>
             <KeyboardDoubleArrowLeftIcon fontSize="small" />
           </IconButton>
