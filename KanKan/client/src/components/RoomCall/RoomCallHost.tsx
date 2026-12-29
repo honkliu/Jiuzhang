@@ -3,7 +3,6 @@ import {
   Alert,
   Badge,
   Box,
-  Button,
   IconButton,
   Paper,
   Snackbar,
@@ -25,17 +24,12 @@ import {
   Mic as MicIcon,
   MicOff as MicOffIcon,
   OpenInFull as ExpandIcon,
-  Pause as PauseIcon,
-  PictureInPictureAlt as PipIcon,
-  PlayArrow as ResumeIcon,
   ScreenShare as ShareScreenIcon,
   Send as SendIcon,
   StopScreenShare as StopSharingIcon,
   AutoAwesome as AgentIcon,
   ViewSidebar as SpeakerIcon,
   Videocam as VideocamIcon,
-  Visibility as ShowPreviewIcon,
-  VisibilityOff as HidePreviewIcon,
   VideocamOff as VideocamOffIcon,
 } from '@mui/icons-material';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -297,14 +291,13 @@ export const RoomCallHost: React.FC = () => {
     setLayout((value) => (value === 'grid' ? 'speaker' : value));
   }, [screenIds.join()]);
 
-  // Your own shared screen is a small picture too. A whole monitor starts without it: the picture
-  // would be on that monitor and repeat itself endlessly.
+  // Your own shared screen is a small picture too, except a whole monitor: the picture would be on
+  // that monitor and repeat itself endlessly.
   const sharedStream = call.sharedScreen?.stream ?? null;
-  const [preview, setPreview] = useState(false);
+  const previewShown = !!sharedStream && !capturesWholeMonitor(sharedStream);
   const [picking, setPicking] = useState(false);
-  const { pip, supported: pipSupported, toggle: togglePip } = useCallPip(sharedStream, picking);
+  const pip = useCallPip(sharedStream, picking);
   useLayoutEffect(() => {
-    setPreview(!!sharedStream && !capturesWholeMonitor(sharedStream));
     if (!sharedStream) setPinned((value) => (value === OWN_SCREEN_TILE ? null : value));
   }, [sharedStream]);
 
@@ -446,7 +439,6 @@ export const RoomCallHost: React.FC = () => {
   const unread = chatOpen ? 0 : call.messages.filter((m) => !m.self && m.id > seen).length;
   const tileLabels = {
     connectingLabel: t('roomCall.connecting'),
-    pausedLabel: t('roomCall.paused'),
     routeLabel: (route: RoomRoute) => ({ label: t(`roomCall.${route}`), hint: t(`roomCall.${route}Hint`) }),
   };
   const screenNameOf = (name: string) => t('roomCall.screenName').replace('{name}', () => name);
@@ -479,24 +471,21 @@ export const RoomCallHost: React.FC = () => {
       audioEnabled: peer.audioEnabled,
       videoEnabled: peer.videoEnabled,
       connectionState: peer.connectionState,
-      paused: peer.paused,
     })),
   ];
   // The floating window shows the people, not the AI assistant; alone, it shows yourself.
   const pipPeople = tiles.filter((tile) => !tile.self && !tile.agent).map((tile) => ({ ...tile, route: null }));
   const pipTiles = pipPeople.length ? pipPeople : tiles.slice(0, 1);
-  const previewShown = preview && !!call.sharedScreen;
-  if (call.sharedScreen && previewShown) {
+  if (previewShown) {
     tiles.push({
       key: OWN_SCREEN_TILE,
       testId: 'room-call-tile-own-screen',
       name: screenName,
-      stream: call.sharedScreen.stream,
+      stream: sharedStream,
       self: true,
       screen: true,
       audioEnabled: true,
       videoEnabled: true,
-      paused: call.sharedScreen.paused,
       action: (
         <Tooltip title={t('roomCall.stopSharing')}>
           <IconButton
@@ -542,29 +531,8 @@ export const RoomCallHost: React.FC = () => {
       setPicking(false);
     }
   };
-  const togglePreview = () => {
-    // The single layout hides every small picture.
-    if (!preview && layout === 'solo') setLayout('speaker');
-    setPreview(!preview);
-  };
-  const sharingPaused = !!call.sharedScreen?.paused;
-  const sharingActions = [
-    {
-      id: 'pause',
-      label: sharingPaused ? t('roomCall.resumeSharing') : t('roomCall.pauseSharing'),
-      icon: sharingPaused ? <ResumeIcon fontSize="small" /> : <PauseIcon fontSize="small" />,
-      onClick: () => roomCall.setSharingPaused(!sharingPaused),
-    },
-    {
-      id: 'preview',
-      label: preview ? t('roomCall.hidePreview') : t('roomCall.showPreview'),
-      icon: preview ? <HidePreviewIcon fontSize="small" /> : <ShowPreviewIcon fontSize="small" />,
-      onClick: togglePreview,
-    },
-    ...(pipSupported
-      ? [{ id: 'pip', label: pip ? t('roomCall.closePip') : t('roomCall.openPip'), icon: <PipIcon fontSize="small" />, onClick: togglePip }]
-      : []),
-  ];
+  // While sharing, browsers put a bar of their own over the bottom of the screen, which would cover the controls there.
+  const controlsOnTop = !!call.sharedScreen;
 
   const stage =
     layout === 'grid' ? (
@@ -612,7 +580,7 @@ export const RoomCallHost: React.FC = () => {
           <BoxAny
             sx={{
               position: 'absolute',
-              top: BAR_SPACE,
+              top: 'var(--call-top)',
               right: 8,
               zIndex: 1,
               display: 'flex',
@@ -720,7 +688,7 @@ export const RoomCallHost: React.FC = () => {
             pointerType.current = 'mouse';
             wake();
           }}
-          sx={{ flex: 1, minWidth: 0, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}
+          sx={{ '--call-top': `${controlsOnTop ? BAR_SPACE * 2 : BAR_SPACE}px`, flex: 1, minWidth: 0, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}
         >
           <BoxAny data-testid="room-call-stage" onClick={onStageClick} sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', cursor: controlsShown ? 'default' : 'none' }}>
             {stage}
@@ -735,7 +703,7 @@ export const RoomCallHost: React.FC = () => {
               <BoxAny
                 data-testid="room-call-header"
                 data-bar
-                sx={{ ...barSx, flex: 'none', height: BAR_SPACE, alignItems: 'center', gap: 1, px: 1.5, minWidth: 0, background: 'linear-gradient(rgba(0,0,0,0.5), transparent)' }}
+                sx={{ ...barSx, order: -2, flex: 'none', height: BAR_SPACE, alignItems: 'center', gap: 1, px: 1.5, minWidth: 0, background: 'linear-gradient(rgba(0,0,0,0.5), transparent)' }}
               >
                 <Typography variant="subtitle2" noWrap sx={{ fontFamily: 'monospace', textShadow: '0 0 3px #000' }} data-testid="room-call-title">
                   {t('roomCall.title').replace('{room}', roomId)}
@@ -806,37 +774,6 @@ export const RoomCallHost: React.FC = () => {
                     {call.mediaIssue === 'denied' ? t('roomCall.mediaDenied') : t('roomCall.mediaUnavailable')}
                   </Typography>
                 )}
-                {call.sharedScreen && (
-                  <BoxAny data-testid="room-call-sharing" sx={{ ...pill, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.5, pr: 0.5 }}>
-                    <Typography variant="body2" role="status" sx={{ mr: 0.5 }}>
-                      {sharingPaused ? t('roomCall.sharingPaused') : t('roomCall.sharing')}
-                    </Typography>
-                    {sharingActions.map((action) => (
-                      <Tooltip key={action.id} title={action.label}>
-                        <IconButton
-                          size="small"
-                          color="inherit"
-                          data-testid={`room-call-sharing-${action.id}`}
-                          aria-label={action.label}
-                          onClick={action.onClick}
-                          sx={{ flex: 'none', pointerEvents: 'auto', p: 0.5 }}
-                        >
-                          {action.icon}
-                        </IconButton>
-                      </Tooltip>
-                    ))}
-                    <Button
-                      size="small"
-                      color="error"
-                      variant="contained"
-                      data-testid="room-call-stop-sharing"
-                      onClick={() => roomCall.stopSharing()}
-                      sx={{ flex: 'none', pointerEvents: 'auto', borderRadius: 4, py: 0, textTransform: 'none' }}
-                    >
-                      {t('roomCall.stopSharing')}
-                    </Button>
-                  </BoxAny>
-                )}
               </BoxAny>
               <BoxAny sx={{ flex: 1, minHeight: 0 }} />
 
@@ -866,7 +803,7 @@ export const RoomCallHost: React.FC = () => {
                 </BoxAny>
               )}
 
-              <BoxAny sx={{ flex: 'none', position: 'relative' }}>
+              <BoxAny sx={{ order: controlsOnTop ? -1 : 0, flex: 'none', position: 'relative' }}>
                 {selfMuted && !controlsShown && (
                   <BoxAny
                     data-testid="room-call-self-muted"
@@ -880,7 +817,7 @@ export const RoomCallHost: React.FC = () => {
                 <BoxAny
                   data-testid="room-call-controls"
                   data-bar
-                  sx={{ ...barSx, flexWrap: 'wrap', justifyContent: 'center', gap: 1, px: 1, pt: 0.5, pb: 1.5, background: 'linear-gradient(transparent, rgba(0,0,0,0.5))' }}
+                  sx={{ ...barSx, flexWrap: 'wrap', justifyContent: 'center', gap: 1, px: 1, pt: 0.5, pb: controlsOnTop ? 0.5 : 1.5, background: controlsOnTop ? 'none' : 'linear-gradient(transparent, rgba(0,0,0,0.5))' }}
                 >
                   <Tooltip title={call.audioEnabled ? t('roomCall.mute') : t('roomCall.unmute')}>
                     <span>

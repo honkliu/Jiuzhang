@@ -6,9 +6,9 @@ import { Box, IconButton } from '@mui/material';
 import {
   Mic as MicIcon,
   MicOff as MicOffIcon,
-  Pause as PauseIcon,
-  PlayArrow as ResumeIcon,
   StopScreenShare as StopSharingIcon,
+  Videocam as VideocamIcon,
+  VideocamOff as VideocamOffIcon,
 } from '@mui/icons-material';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { fitGrid, type RoomRoute } from '@/lib/roomCall';
@@ -24,10 +24,10 @@ interface CallPipProps {
   /** The browser's floating window (Document Picture-in-Picture). */
   win: Window;
   tiles: TileModel[];
-  labels: { connectingLabel: string; pausedLabel: string; routeLabel: (route: RoomRoute) => { label: string; hint: string } };
+  labels: { connectingLabel: string; routeLabel: (route: RoomRoute) => { label: string; hint: string } };
 }
 
-/** The other people and the sharing controls, on top of whatever the user is sharing. */
+/** The other people and the call controls, on top of whatever the user is sharing. */
 export const CallPip: React.FC<CallPipProps> = ({ win, tiles, labels }) => {
   const { t } = useLanguage();
   const call = useRoomCall();
@@ -45,9 +45,8 @@ export const CallPip: React.FC<CallPipProps> = ({ win, tiles, labels }) => {
     Object.assign(win.document.body.style, { margin: '0', background: '#000', overflow: 'hidden' });
   }, [win]);
 
-  const paused = !!call.sharedScreen?.paused;
   const micLabel = call.audioEnabled ? t('roomCall.mute') : t('roomCall.unmute');
-  const pauseLabel = paused ? t('roomCall.resumeSharing') : t('roomCall.pauseSharing');
+  const cameraLabel = call.videoEnabled ? t('roomCall.cameraOff') : t('roomCall.cameraOn');
   const fit = fitGrid(tiles.length, box.width, box.height - BAR_HEIGHT, GAP);
 
   return createPortal(
@@ -80,25 +79,24 @@ export const CallPip: React.FC<CallPipProps> = ({ win, tiles, labels }) => {
           >
             {call.audioEnabled ? <MicIcon /> : <MicOffIcon />}
           </IconButton>
+          <IconButton
+            sx={call.videoEnabled ? roundButton : offButton}
+            title={cameraLabel}
+            aria-label={cameraLabel}
+            disabled={!call.localStream?.getVideoTracks().length}
+            onClick={() => roomCall.setVideoEnabled(!call.videoEnabled)}
+          >
+            {call.videoEnabled ? <VideocamIcon /> : <VideocamOffIcon />}
+          </IconButton>
           {call.sharedScreen && (
-            <>
-              <IconButton
-                sx={{ ...roundButton, ...(paused && { color: 'warning.light' }) }}
-                title={pauseLabel}
-                aria-label={pauseLabel}
-                onClick={() => roomCall.setSharingPaused(!paused)}
-              >
-                {paused ? <ResumeIcon /> : <PauseIcon />}
-              </IconButton>
-              <IconButton
-                sx={{ ...roundButton, bgcolor: 'error.main', '&:hover': { bgcolor: 'error.dark' } }}
-                title={t('roomCall.stopSharing')}
-                aria-label={t('roomCall.stopSharing')}
-                onClick={() => roomCall.stopSharing()}
-              >
-                <StopSharingIcon />
-              </IconButton>
-            </>
+            <IconButton
+              sx={{ ...roundButton, bgcolor: 'error.main', '&:hover': { bgcolor: 'error.dark' } }}
+              title={t('roomCall.stopSharing')}
+              aria-label={t('roomCall.stopSharing')}
+              onClick={() => roomCall.stopSharing()}
+            >
+              <StopSharingIcon />
+            </IconButton>
           )}
         </BoxAny>
       </BoxAny>

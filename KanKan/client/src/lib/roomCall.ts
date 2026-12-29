@@ -75,8 +75,6 @@ export interface RoomParticipant {
   route: RoomRoute | null;
   audioEnabled: boolean;
   videoEnabled: boolean;
-  /** A shared screen on hold: its last picture stays and its sound is silent. */
-  paused: boolean;
 }
 
 /** Media goes straight between the two browsers, or through the TURN relay. */
@@ -129,7 +127,6 @@ export interface RoomCallSnapshot {
 
 export interface SharedScreen {
   stream: MediaStream;
-  paused: boolean;
 }
 
 export interface RoomChatMessage {
@@ -164,8 +161,16 @@ interface ScreenCaptureOptions extends DisplayMediaStreamOptions {
   selfBrowserSurface: 'include' | 'exclude';
 }
 
+/** Safari, River on a Mac and every browser on an iPhone. */
+const WEBKIT = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+/**
+ * WebKit scales the picture to the size it knows when it applies a limit. On a Retina screen that can
+ * be half the real size, and it stays blurred until something on the screen changes.
+ */
+const SCREEN_SIZE_LIMIT: MediaTrackConstraints = WEBKIT ? {} : { width: { max: 3840 }, height: { max: 2160 } };
+
 const SCREEN_CAPTURE: ScreenCaptureOptions = {
-  video: { displaySurface: 'window', frameRate: SCREEN_FRAME_RATE, width: { max: 3840 }, height: { max: 2160 } },
+  video: { displaySurface: 'window', frameRate: SCREEN_FRAME_RATE, ...SCREEN_SIZE_LIMIT },
   // The sound is played as it is, and without the call's own voices, which would come back as an echo.
   audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true },
   systemAudio: 'include',
@@ -286,7 +291,7 @@ interface JoinResult {
 type SignalPayload =
   | { type: 'offer' | 'answer'; sdp: string }
   | { type: 'ice'; candidate: RTCIceCandidateInit }
-  | { type: 'media'; audio: boolean; video: boolean; paused?: boolean };
+  | { type: 'media'; audio: boolean; video: boolean };
 
 interface PeerEntry {
   info: RoomParticipant;
@@ -335,8 +340,6 @@ export class RoomCall {
   private switchingCamera = false;
   /** What this device is sharing, and the second connection that sends it. */
   private share: { name: string; stream: MediaStream; call: RoomCall | null } | null = null;
-  /** For a shared screen's own call: nothing new is shown until it is resumed. */
-  private paused = false;
   private readonly onDeviceChange = () => void this.countCameras();
 
   constructor(options: RoomCallOptions) {
@@ -350,7 +353,7 @@ export class RoomCall {
     return typeof RTCPeerConnection !== 'undefined';
   }
 
-  /** Phones can watch a shared screen but not share theirs. */
+  /** Asks the browser itself, so a phone can share as soon as its browser is able to. */
   static canShareScreen(): boolean {
     return typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   }
@@ -458,30 +461,8 @@ export class RoomCall {
     picture.addEventListener('ended', () => {
       if (this.share === share) this.stopSharing();
     });
-    this.update({ sharedScreen: { stream, paused: false } });
+    this.update({ sharedScreen: { stream } });
     return this.sendScreen();
-  }
-
-  /** Holds the picture the others see and silences its sound, without ending the sharing. */
-  setSharingPaused(paused: boolean): void {
-    const shared = this.snapshot.sharedScreen;
-    if (!shared || shared.paused === paused) return;
-    // Silence instead of no sound at all, so that the AI assistant can finish a sentence.
-    shared.stream.getAudioTracks().forEach((t) => (t.enabled = !paused));
-    this.share?.call?.holdPicture(paused);
-    this.update({ sharedScreen: { ...shared, paused } });
-  }
-
-  private holdPicture(paused: boolean) {
-    this.paused = paused;
-    const track = paused ? null : this.snapshot.localStream?.getVideoTracks()[0] ?? null;
-    for (const [id, entry] of this.peers) {
-      // Connections still being set up get their track in attachLocalTracks.
-      for (const { sender, receiver } of entry.pc?.getTransceivers() ?? []) {
-        if (receiver.track.kind === 'video') void sender.replaceTrack(track).catch(() => undefined);
-      }
-      void this.sendMediaState(id);
-    }
   }
 
   stopSharing(): void {
@@ -510,7 +491,6 @@ export class RoomCall {
         skipNegotiation: this.skipNegotiation,
         screen: { key, ownerId, stream: share.stream },
       });
-      call.paused = this.snapshot.sharedScreen?.paused ?? false;
       share.call = call;
       await call.join({ roomId: this.snapshot.roomId ?? '', token: this.snapshot.token, name: share.name });
       if (!current()) return true;
@@ -734,7 +714,6 @@ export class RoomCall {
           route: null,
           audioEnabled: true,
           videoEnabled: true,
-          paused: false,
         },
         pc: null,
         chat: null,
@@ -818,8 +797,7 @@ export class RoomCall {
     const stream = this.snapshot.localStream;
     const direction = this.screen ? 'sendonly' : 'sendrecv';
     for (const kind of ['audio', 'video'] as const) {
-      const held = kind === 'video' && this.paused;
-      const track = (held ? undefined : kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks())?.[0] ?? null;
+      const track = (kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks())?.[0] ?? null;
       let transceiver = pc
         .getTransceivers()
         .find((t) => (t.receiver.track?.kind ?? t.sender.track?.kind) === kind && t.direction !== 'stopped');
@@ -833,7 +811,6 @@ export class RoomCall {
   /** A shared screen stays sharp at full size; a computer that cannot keep up sends fewer frames. */
   private async tuneScreen(pc: RTCPeerConnection) {
     if (!this.screen) return;
-    // A paused screen has no video track for now, but its settings stay for when it is resumed.
     for (const { sender, receiver } of pc.getTransceivers()) {
       const video = receiver.track.kind === 'video';
       const parameters = sender.getParameters();
@@ -890,7 +867,7 @@ export class RoomCall {
         break;
       }
       case 'media': {
-        entry.info = { ...entry.info, audioEnabled: !!payload.audio, videoEnabled: !!payload.video, paused: payload.paused === true };
+        entry.info = { ...entry.info, audioEnabled: !!payload.audio, videoEnabled: !!payload.video };
         this.emitParticipants();
         break;
       }
@@ -910,7 +887,6 @@ export class RoomCall {
       type: 'media',
       audio: !!stream?.getAudioTracks().length && this.snapshot.audioEnabled,
       video: !!stream?.getVideoTracks().length && this.snapshot.videoEnabled,
-      ...(this.screen && { paused: this.paused }),
     });
   }
 

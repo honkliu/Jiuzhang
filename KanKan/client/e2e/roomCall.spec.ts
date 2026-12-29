@@ -526,7 +526,6 @@ test('a shared screen is one more participant, shown large to the others', async
   await press(bob, 'room-call-grid');
 
   await press(alice, 'room-call-share-screen');
-  await expect(alice.getByTestId('room-call-sharing')).toBeVisible();
   await expect(screenOn(bob)).toHaveAttribute('data-role', 'main');
   await expectRemoteMedia(bob, 2);
   // Alice does not get her own screen, and Bob does not send his camera a second time.
@@ -546,7 +545,7 @@ test('a shared screen is one more participant, shown large to the others', async
   await expect(screenOn(alice, 'Bob')).toHaveAttribute('data-role', 'main');
   await expectRemoteMedia(carol, 4);
   await expect(bob.getByTestId('room-call-tile')).toHaveCount(3);
-  await bob.getByTestId('room-call-stop-sharing').click();
+  await press(bob, 'room-call-share-screen');
   await expect(screenOn(alice, 'Bob')).toHaveCount(0);
 
   // Chat reaches each person once.
@@ -557,7 +556,7 @@ test('a shared screen is one more participant, shown large to the others', async
   await expect(bob.getByTestId('room-chat-message')).toHaveCount(1);
 
   // Stopping ends the screen only; leaving takes the screen along.
-  await alice.getByTestId('room-call-stop-sharing').click();
+  await press(alice, 'room-call-share-screen');
   await expect(screenOn(bob)).toHaveCount(0);
   await expect(bob.getByTestId('room-call-tile')).toHaveCount(2);
   await press(alice, 'room-call-share-screen');

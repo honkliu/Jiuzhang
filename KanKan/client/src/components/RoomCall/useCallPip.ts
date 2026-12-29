@@ -45,7 +45,7 @@ export function useCallPip(sharedStream: MediaStream | null, picking: boolean) {
     try {
       navigator.mediaSession.setActionHandler(AUTO_PIP, onAutoPip);
     } catch {
-      // This browser opens the window only from the button.
+      // This browser never opens the window by itself.
       return;
     }
     return () => navigator.mediaSession.setActionHandler(AUTO_PIP, null);
@@ -63,6 +63,5 @@ export function useCallPip(sharedStream: MediaStream | null, picking: boolean) {
     if (sharedStream && capturesWholeMonitor(sharedStream)) pipRef.current?.close();
   }, [sharedStream]);
 
-  const toggle = useCallback(() => (pipRef.current ? pipRef.current.close() : void open()), [open]);
-  return { pip, supported: !!pictureInPicture, toggle };
+  return pip;
 }

@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box, Tooltip, Typography } from '@mui/material';
 import { AutoAwesome as AgentIcon, MicOff as MicOffIcon } from '@mui/icons-material';
 import type { RoomRoute } from '@/lib/roomCall';
-import { BAR_SPACE } from './callStyles';
 
 const BoxAny = Box as any;
 
@@ -21,8 +20,6 @@ export interface TileModel {
   audioEnabled: boolean;
   videoEnabled: boolean;
   connectionState?: string;
-  /** A shared screen on hold. */
-  paused?: boolean;
   /** A button over the top right corner, except on the large picture. */
   action?: React.ReactNode;
 }
@@ -40,7 +37,6 @@ interface TileProps {
   onClick?: (e: React.MouseEvent) => void;
   onDoubleClick?: () => void;
   connectingLabel: string;
-  pausedLabel: string;
   routeLabel: (route: RoomRoute) => { label: string; hint: string };
 }
 
@@ -54,7 +50,6 @@ export const VideoTile: React.FC<TileProps> = ({
   onClick,
   onDoubleClick,
   connectingLabel,
-  pausedLabel,
   routeLabel,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -105,7 +100,7 @@ export const VideoTile: React.FC<TileProps> = ({
   const large = role === 'main';
   // Only a person can be muted; the AI assistant and a screen without sound are not.
   const muted = !tile.audioEnabled && !tile.agent && !tile.screen;
-  const labelShown = !large || showLabel || connecting || muted || tile.paused;
+  const labelShown = !large || showLabel || connecting || muted;
 
   return (
     <BoxAny
@@ -115,7 +110,6 @@ export const VideoTile: React.FC<TileProps> = ({
       data-agent={tile.agent ? 'true' : undefined}
       data-screen={tile.screen ? 'true' : undefined}
       data-role={role}
-      data-paused={tile.paused ? 'true' : undefined}
       data-connection-state={tile.connectionState}
       data-audio={tile.audioEnabled ? 'on' : 'off'}
       data-video={tile.videoEnabled ? 'on' : 'off'}
@@ -164,7 +158,7 @@ export const VideoTile: React.FC<TileProps> = ({
       <BoxAny
         sx={{
           position: 'absolute',
-          ...(large ? { left: 12, top: BAR_SPACE, maxWidth: '55%' } : { left: 4, bottom: 4, right: 4 }),
+          ...(large ? { left: 12, top: 'var(--call-top)', maxWidth: '55%' } : { left: 4, bottom: 4, right: 4 }),
           opacity: labelShown ? 1 : 0,
           transition: 'opacity 0.2s',
           display: 'flex',
@@ -178,11 +172,6 @@ export const VideoTile: React.FC<TileProps> = ({
         <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
           {tile.name}
         </Typography>
-        {tile.paused && (
-          <Typography variant="caption" sx={{ flex: 'none', color: 'warning.light' }}>
-            {pausedLabel}
-          </Typography>
-        )}
         {connecting && (
           <Typography variant="caption" sx={{ color: 'warning.light' }}>
             {connectingLabel}
