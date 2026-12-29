@@ -10,8 +10,6 @@ import {
   Stack,
   ToggleButton,
   ToggleButtonGroup,
-  useMediaQuery,
-  useTheme,
 } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import { AppHeader } from '@/components/Shared/AppHeader';
@@ -19,7 +17,7 @@ import { contactService } from '@/services/contact.service';
 import { RootState, AppDispatch } from '@/store';
 import { updateUser } from '@/store/authSlice';
 import { UserAvatar } from '@/components/Shared/UserAvatar';
-import { ZodiacAvatarPicker } from './ZodiacAvatarPicker';
+import { ZodiacAvatarPicker, avatarTileSize } from './ZodiacAvatarPicker';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { AvatarUpload } from '@/components/Avatar/AvatarUpload';
 import { EmotionAvatarGallery } from '@/components/Avatar/EmotionAvatarGallery';
@@ -31,8 +29,6 @@ const BoxAny = Box as any;
 
 export const ProfilePage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { user } = useSelector((state: RootState) => state.auth);
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [bio, setBio] = useState(user?.bio || '');
@@ -47,12 +43,9 @@ export const ProfilePage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
   const { t } = useLanguage();
-  const pickerTileSize = isMobile ? 52 : 56;
-  const pickerGapPx = parseFloat(theme.spacing(0.5));
-  const pickerGridHeight = pickerTileSize * 3 + 16;
-  const pickerFooterHeight = 40;
-  const pickerTotalHeight = pickerGridHeight + pickerFooterHeight;
-  const avatarDisplaySize = pickerTileSize * 3 + pickerGapPx * 2;
+  // Three tiles and their two 4px gaps; the height adds the picker's 16px and its 40px footer.
+  const avatarDisplaySize = `calc(${avatarTileSize} * 3 + 8px)`;
+  const pickerTotalHeight = `calc(${avatarTileSize} * 3 + 56px)`;
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -146,20 +139,19 @@ export const ProfilePage: React.FC = () => {
             <BoxAny
               sx={{
                 display: 'flex',
-                flexWrap: 'wrap',
                 columnGap: { xs: 1.5, sm: 3 },
-                rowGap: { xs: 1.5, sm: 2 },
                 alignItems: 'start',
                 mb: 3,
               }}
             >
               <Stack
                 spacing={0}
-                alignItems={isMobile ? 'center' : 'flex-start'}
+                alignItems="flex-start"
                 justifyContent="space-between"
                 sx={{
-                  flex: { xs: '1 1 100%', sm: `0 0 ${avatarDisplaySize}px` },
-                  height: `${pickerTotalHeight}px`,
+                  flex: '0 0 auto',
+                  width: avatarDisplaySize,
+                  height: pickerTotalHeight,
                 }}
               >
                 <UserAvatar
@@ -181,7 +173,7 @@ export const ProfilePage: React.FC = () => {
                 />
               </Stack>
 
-              <BoxAny sx={{ flex: '1 1 auto', maxWidth: '100%', minWidth: 0, display: 'flex', justifyContent: { xs: 'center', sm: 'flex-end' } }}>
+              <BoxAny sx={{ flex: '1 1 auto', maxWidth: '100%', minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
                 <ZodiacAvatarPicker
                   disabled={saving}
                   value={avatarImageId ?? undefined}

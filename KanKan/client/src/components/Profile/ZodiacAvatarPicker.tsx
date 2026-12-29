@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Box, Typography, Button, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Typography, Button } from '@mui/material';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { avatarService, type SelectableAvatar } from '@/services/avatar.service';
 import { ImageHoverPreview } from '@/components/Shared/ImageHoverPreview';
@@ -7,11 +7,16 @@ import { ImageHoverPreview } from '@/components/Shared/ImageHoverPreview';
 // Work around TS2590 (“union type too complex”) from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
 
+/**
+ * The avatar (3 tiles) always sits beside the picker (4 tiles), so on a phone the 7 tiles share the
+ * width left after the page padding (24px), the column gap (12px) and the tile gaps (20px).
+ */
+export const avatarTileSize = 'min(56px, calc((100vw - 56px) / 7))';
+
 interface AvatarOptionTileProps {
   avatar: SelectableAvatar;
   value?: string;
   disabled?: boolean;
-  size?: number;
   onSelect: (avatarImageId: string, imageUrl: string) => void;
 }
 
@@ -19,7 +24,6 @@ const AvatarOptionTile: React.FC<AvatarOptionTileProps> = ({
   avatar,
   value,
   disabled,
-  size = 56,
   onSelect,
 }) => {
   const selected = value === avatar.avatarImageId;
@@ -45,8 +49,8 @@ const AvatarOptionTile: React.FC<AvatarOptionTileProps> = ({
             }
           }}
           sx={{
-            width: size,
-            height: size,
+            width: avatarTileSize,
+            height: avatarTileSize,
             borderRadius: '4px',
             overflow: 'hidden',
             boxSizing: 'border-box',
@@ -109,11 +113,6 @@ export const ZodiacAvatarPicker: React.FC<ZodiacAvatarPickerProps> = ({
   onChange,
 }) => {
   const { t } = useLanguage();
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const tileSize = isMobile ? 52 : 56;
-  const gridWidth = tileSize * 4 + 24;
-  const gridHeight = tileSize * 3 + 16;
   const [avatars, setAvatars] = useState<SelectableAvatar[]>([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
@@ -150,18 +149,18 @@ export const ZodiacAvatarPicker: React.FC<ZodiacAvatarPickerProps> = ({
   const pagedAvatars = useMemo(() => avatars, [avatars]);
 
   return (
-    <BoxAny sx={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: { xs: 'center', sm: 'flex-end' } }}>
+    <BoxAny sx={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
       <BoxAny
         sx={{
           width: 'fit-content',
           maxWidth: '100%',
-          minHeight: `${gridHeight}px`,
+          minHeight: `calc(${avatarTileSize} * 3 + 16px)`,
         }}
       >
         <BoxAny
           sx={{
             display: 'grid',
-            gridTemplateColumns: `repeat(4, ${tileSize}px)`,
+            gridTemplateColumns: `repeat(4, ${avatarTileSize})`,
             gap: 0.5,
             alignItems: 'start',
             justifyContent: 'flex-start',
@@ -173,7 +172,6 @@ export const ZodiacAvatarPicker: React.FC<ZodiacAvatarPickerProps> = ({
               avatar={avatar}
               value={value}
               disabled={disabled || loading}
-              size={tileSize}
               onSelect={onChange}
             />
           ))}
