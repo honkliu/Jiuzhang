@@ -23,8 +23,58 @@ const SCENE_DIALOGUE_WINDOW_MS = 3 * 60 * 1000;
 /** A scene older than this is a new episode: the next one is planned from scratch, not continued. */
 const SCENE_CONTINUITY_MS = 5 * 60 * 1000;
 const MAX_LINES_PROMPT_CHARS = 300;
+/** Text length in Chinese characters; a Latin letter, digit or space is half as wide, so it counts as half. */
+const measureText = (text: string) =>
+  Array.from(text).reduce((sum, char) => sum + (char.codePointAt(0)! >= 0x2e80 ? 1 : 0.5), 0);
 /** Longer lines in an ellipse wrap into its corners and look clipped, so only short ones get one. */
-const COMPACT_BUBBLE_MAX_CHARS = 16;
+const SHORT_BUBBLE_MAX_WIDTH = 16;
+/** Up to here a bubble is a soft pillow; longer text gets a squarer box, which wastes less room. */
+const MEDIUM_BUBBLE_MAX_WIDTH = 80;
+type BubbleShape = 'ellipse' | 'pillow' | 'box' | 'drawn';
+/** Few words are 1px larger and many words 1px smaller than the normal 16px, never more. */
+const SMALL_BUBBLE_TEXT = '0.9375rem';
+const bubbleTextSize = (width: number) => (width <= 6 ? '1.0625rem' : width <= 40 ? '1rem' : SMALL_BUBBLE_TEXT);
+/** Points spread evenly around a rounded 100 x 100 shape, alternating between its edge and `depth` inside it. */
+const jaggedPoints = (teeth: number, depth: number) => {
+  const samples = Array.from({ length: 721 }, (_, i) => {
+    const angle = (i / 720) * 2 * Math.PI;
+    const bend = (value: number) => Math.sign(value) * Math.abs(value) ** (2 / 3.5);
+    return [bend(Math.cos(angle)), bend(Math.sin(angle))];
+  });
+  // Bubbles are wider than tall, so horizontal distance counts for more when spacing the teeth.
+  const lengths = [0];
+  for (let i = 1; i < samples.length; i += 1) {
+    lengths.push(lengths[i - 1] + Math.hypot((samples[i][0] - samples[i - 1][0]) * 2.4, samples[i][1] - samples[i - 1][1]));
+  }
+  return Array.from({ length: teeth * 2 }, (_, i) => {
+    const target = ((i + 0.5) / (teeth * 2)) * lengths[720];
+    const [x, y] = samples[lengths.findIndex((length) => length >= target)];
+    const reach = i % 2 ? 50 * (1 - depth) : 50;
+    return [50 + x * reach, 50 + y * reach];
+  });
+};
+const pointText = (point: number[]) => point.map((value) => value.toFixed(1)).join(' ');
+const spikyPath = (teeth: number, depth: number) => `M${jaggedPoints(teeth, depth).map(pointText).join('L')}Z`;
+const wavyPath = (teeth: number, depth: number) => {
+  const points = jaggedPoints(teeth, depth);
+  const middle = (i: number) => {
+    const next = points[(i + 1) % points.length];
+    return pointText([(points[i][0] + next[0]) / 2, (points[i][1] + next[1]) / 2]);
+  };
+  return `M${middle(points.length - 1)}${points.map((point, i) => `Q${pointText(point)} ${middle(i)}`).join('')}Z`;
+};
+/** Slightly uneven outlines, as if drawn by hand. */
+const BUBBLE_OUTLINES: Record<BubbleShape, string[]> = {
+  ellipse: ['50%', '56% 44% 47% 53% / 54% 57% 43% 46%', '44% 56% 53% 47% / 57% 54% 46% 43%'],
+  pillow: [
+    '36px 28px 38px 30px / 30px 34px 28px 34px',
+    '28px 38px 30px 36px / 34px 28px 34px 30px',
+    '38px 32px 28px 36px / 28px 36px 32px 28px',
+  ],
+  box: ['14px 10px 16px 12px', '10px 16px 12px 14px', '22px'],
+  // SVG paths: sharp spikes, small spikes and a wavy edge.
+  drawn: [spikyPath(16, 0.17), spikyPath(14, 0.09), wavyPath(11, 0.12)],
+};
 const FONT_LINK_ID = 'kankan-lxgw-wenkai-font';
 const FONT_CSS_URL = 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css';
 const COMIC_FONT = "'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', cursive";
@@ -208,6 +258,9 @@ const announceBackground = (chatId: string, background: ChatBackground) => {
 
 /** The other person's live, unsent text: shown as the newest panel while they type. */
 const isDraft = (message: Message) => message.id.startsWith('draft_');
+
+/** A sent message swaps its temporary id for the server's; the request id stays, so it remains one bubble. */
+const bubbleKey = ({ messages: [message] }: ComicTurn) => message.clientRequestId ?? message.id;
 
 const isRenderable = (message: Message) => {
   if (message.isDeleted || message.messageType === 'system') return false;
@@ -623,7 +676,7 @@ const ensureComicFont = () => {
  * Tail pointing at the speaker, on the speaker's side of the bubble. In the portrait layout B's bubble
  * sits above B (tail down) and A's sits below A (tail up); in a pair shot it depends on the row.
  */
-const BubbleTail: React.FC<{ side: Side; direction: 'up' | 'down'; compact: boolean }> = ({ side, direction, compact }) => {
+const BubbleTail: React.FC<{ side: Side; direction: 'up' | 'down'; compact: boolean; overlap: number }> = ({ side, direction, compact, overlap }) => {
   const up = direction === 'up';
   const edge = side === 'left' ? 'left' : 'right';
   return (
@@ -632,8 +685,9 @@ const BubbleTail: React.FC<{ side: Side; direction: 'up' | 'down'; compact: bool
       viewBox="0 0 30 34"
       sx={{
         position: 'absolute',
-        [up ? 'bottom' : 'top']: compact ? 'calc(100% - 7px)' : 'calc(100% - 2px)',
-        [edge]: compact ? '30%' : '20%',
+        [up ? 'bottom' : 'top']: `calc(100% - ${overlap}px)`,
+        // Kept clear of the rounded corner, where the outline curves away from the tail.
+        [edge]: compact ? '30%' : 'max(20%, 32px)',
         width: 22,
         height: 26,
         zIndex: 1,
@@ -654,6 +708,24 @@ const BubbleTail: React.FC<{ side: Side; direction: 'up' | 'down'; compact: bool
     </BoxAny>
   );
 };
+
+/** `roll` is a random number from 0 up to 1; the words never affect the pick. */
+const pickOutline = (shapes: BubbleShape[], roll: number) => {
+  const options = shapes.flatMap((shape) => BUBBLE_OUTLINES[shape].map((outline) => ({ shape, outline })));
+  return options[Math.floor(roll * options.length)];
+};
+
+/** A comic outline stretched over the whole bubble; the line keeps its thickness. */
+const DrawnOutline: React.FC<{ path: string; zIndex?: number } & React.SVGProps<SVGPathElement>> = ({ path, zIndex = 0, ...pathProps }) => (
+  <svg
+    viewBox="0 0 100 100"
+    preserveAspectRatio="none"
+    aria-hidden
+    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', zIndex }}
+  >
+    <path d={path} fill="none" strokeLinejoin="round" vectorEffect="non-scaling-stroke" {...pathProps} />
+  </svg>
+);
 
 /** Consecutive images in a turn sit in one row instead of stacking. */
 const groupMediaRuns = (messages: Message[]) => {
@@ -709,13 +781,21 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const hasMedia = turn.messages.some((message) => message.messageType !== 'text');
   const drafting = turn.messages.some(isDraft);
-  const totalChars = turn.messages.reduce((sum, message) => sum + cleanText(message.text).length, 0);
-  const compact = !hasMedia && totalChars <= COMPACT_BUBBLE_MAX_CHARS && turn.messages.length === 1;
+  const textWidth = turn.messages.reduce((sum, message) => sum + measureText(cleanText(message.text)), 0);
+  const short = !hasMedia && textWidth <= SHORT_BUBBLE_MAX_WIDTH && turn.messages.length === 1;
+  // Rolled each time the bubble appears, then held so it does not change shape while on screen.
+  const [shapeRoll] = useState(Math.random);
+  const { shape, outline } = pickOutline(
+    short ? ['ellipse', 'pillow', 'box', 'drawn'] : !hasMedia && textWidth <= MEDIUM_BUBBLE_MAX_WIDTH ? ['pillow'] : ['box'],
+    shapeRoll,
+  );
+  const drawn = shape === 'drawn';
+  const compact = shape === 'ellipse';
   const images = turn.messages.filter((message) => message.messageType === 'image').map(getMediaUrl);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [moreBelow, setMoreBelow] = useState(false);
-  // Text that does not fit its cell widens the bubble; the font size never changes.
+  // Text that does not fit its cell widens the bubble; the font size depends only on the text length.
   const [wide, setWide] = useState(false);
 
   // A wrapped paragraph keeps its box as wide as the space it was given, leaving a blank strip on the
@@ -730,10 +810,10 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
     range.detach();
     if (rects.length === 0) return;
     // Measured from the box's left edge so list numbers, which are not part of the text, keep their room.
-    const left = compact ? Math.min(...rects.map((rect) => rect.left)) : content.getBoundingClientRect().left;
+    const left = short ? Math.min(...rects.map((rect) => rect.left)) : content.getBoundingClientRect().left;
     const widest = Math.ceil(Math.max(...rects.map((rect) => rect.right)) - left) + 1;
     if (widest < content.clientWidth - 1) content.style.width = `${widest}px`;
-  }, [compact, hasMedia]);
+  }, [short, hasMedia]);
 
   // Text that still does not fit the wide bubble stays scrollable (no visible bar); a fading last line shows there is more.
   const updateMoreBelow = useCallback(() => {
@@ -782,13 +862,13 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
         maxHeight: '100%',
         maxWidth: wide ? `calc(100% + ${wideOutset}px)` : isMobile ? '90%' : 'min(100%, 420px)',
         [turn.side === 'left' ? 'ml' : 'mr']: wide ? `-${wideOutset}px` : 0,
-        minWidth: compact ? 72 : 0,
+        minWidth: compact ? 72 : 96,
         color: '#1f1f1f',
-        borderRadius: compact ? '50%' : '22px',
-        px: compact ? (isMobile ? 2 : 2.5) : (isMobile ? 1.25 : 1.6),
-        py: compact ? (isMobile ? 1.1 : 1.35) : (isMobile ? 0.75 : 0.9),
+        borderRadius: drawn ? 0 : outline,
+        px: drawn ? 4 : compact ? (isMobile ? 2 : 2.5) : (isMobile ? 1.25 : 1.6),
+        py: drawn ? 2.25 : compact ? (isMobile ? 1.1 : 1.35) : (isMobile ? 0.75 : 0.9),
         '&::before': {
-          content: '""',
+          content: drawn ? 'none' : '""',
           position: 'absolute',
           inset: 0,
           zIndex: 0,
@@ -798,12 +878,16 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
         },
         opacity: drafting ? 0.85 : 1,
         fontFamily: COMIC_FONT,
-        fontSize: '1rem',
+        fontSize: bubbleTextSize(textWidth),
         lineHeight: 1.5,
         letterSpacing: '0.03em',
         animation: animate === false ? 'none' : `${fadeIn} 0.28s ease-out`,
       }}
     >
+      {drawn ? (
+        // Twice the line width: the white shape drawn over the tail below covers the inner half.
+        <DrawnOutline path={outline} stroke={INK} strokeWidth={INK_STROKE * 2} strokeDasharray={drafting ? '6 5' : undefined} />
+      ) : null}
       <BoxAny
         ref={scrollRef}
         data-comic-bubble=""
@@ -831,8 +915,8 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
             display: 'flex',
             flexDirection: 'column',
             gap: 0.75,
-            alignItems: compact ? 'center' : 'stretch',
-            textAlign: compact ? 'center' : 'left',
+            alignItems: short ? 'center' : 'stretch',
+            textAlign: short ? 'center' : 'left',
             wordBreak: 'break-word',
           }}
         >
@@ -880,7 +964,8 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
                     // Markers inside the text box: "120. ..." parses as a list, and an outside marker gets clipped by the bubble.
                     '& ul, & ol': { m: 0, pl: 0, listStylePosition: 'inside' },
                     '& li > p': { display: 'inline' },
-                    '& pre, & code': { fontFamily: 'monospace', fontSize: '0.85em', whiteSpace: 'pre-wrap' },
+                    '& h1, & h2, & h3, & h4, & h5, & h6': { m: 0, fontSize: 'inherit' },
+                    '& pre, & code': { fontFamily: 'monospace', fontSize: SMALL_BUBBLE_TEXT, whiteSpace: 'pre-wrap' },
                     '& a': { color: 'inherit' },
                   }}
                 >
@@ -917,7 +1002,7 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
                 href={message.mediaUrl || url}
                 target="_blank"
                 rel="noreferrer"
-                sx={{ color: 'inherit', fontSize: '0.9em', wordBreak: 'break-all' }}
+                sx={{ color: 'inherit', fontSize: SMALL_BUBBLE_TEXT, wordBreak: 'break-all' }}
               >
                 📎 {message.fileName || 'file'}
               </BoxAny>
@@ -926,8 +1011,9 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
         </BoxAny>
       </BoxAny>
       {tail === 'none' ? null : (
-        <BubbleTail side={tailSide ?? turn.side} direction={tail ?? (turn.side === 'left' ? 'up' : 'down')} compact={compact} />
+        <BubbleTail side={tailSide ?? turn.side} direction={tail ?? (turn.side === 'left' ? 'up' : 'down')} compact={compact} overlap={drawn ? 10 : compact ? 7 : 2} />
       )}
+      {drawn ? <DrawnOutline path={outline} zIndex={1} fill="#fff" /> : null}
     </BoxAny>
   );
 };
@@ -1443,7 +1529,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   /** One person's recent lines stacked in time order; only the bubble nearest them has a tail. */
   const renderStack = (turns: ComicTurn[], tail: 'up' | 'down') => turns.map((turn, i) => (
     <SpeechBubble
-      key={turn.messages[0].id}
+      key={bubbleKey(turn)}
       turn={turn}
       isMobile={isMobile}
       mediaMaxPx={mediaMaxPx}
@@ -1500,7 +1586,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
       <BoxAny sx={{ ...pairCornerSx, alignItems: align, justifyContent: row.place === 'above' ? 'flex-end' : 'flex-start' }}>
         {turn ? (
           <SpeechBubble
-            key={turn.messages[0].id}
+            key={bubbleKey(turn)}
             turn={turn}
             isMobile={isMobile}
             mediaMaxPx={mediaMaxPx}

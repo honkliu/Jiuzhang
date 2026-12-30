@@ -489,7 +489,8 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
 
           return (
             <MessageBubble
-              key={message.id}
+              // Stays the same when a sent message swaps its temporary id for the server's.
+              key={message.clientRequestId ?? message.id}
               message={message}
               isOwn={message.senderId === user?.id}
               showAvatar={showAvatar}
