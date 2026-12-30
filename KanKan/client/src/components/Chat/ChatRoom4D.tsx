@@ -5,7 +5,8 @@ import { keyframes } from '@emotion/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { UserAvatar } from '@/components/Shared/UserAvatar';
-import { ImageLightbox } from '@/components/Shared/ImageLightbox';
+import { ImageHoverPreview } from '@/components/Shared/ImageHoverPreview';
+import { ImageLightbox, type LightboxGroup } from '@/components/Shared/ImageLightbox';
 import { VoiceMessageBubble } from '@/components/Chat/VoiceMessageBubble';
 import { MessageHistory } from '@/components/Chat/MessageHistory';
 import { imageGenerationService } from '@/services/imageGeneration.service';
@@ -147,11 +148,12 @@ interface ChatRoom4DProps {
   /** True while the composer has text; reading history snaps back to the latest panel. */
   isComposing?: boolean;
   onGenerateFromText?: (selectedText: string) => Promise<void>;
-  imageGroups?: Array<{ sourceUrl: string; messageId: string; canEdit: boolean }>;
+  imageGroups?: LightboxGroup[];
   imageGroupIndexByUrl?: Record<string, number>;
 }
 
 const getMediaUrl = (message: Message) => message.thumbnailUrl || message.mediaUrl || '';
+const getFullImageUrl = (message: Message) => message.mediaUrl || message.thumbnailUrl || '';
 
 /**
  * The chat background travels on every text message, the way the sender's avatar does: the text
@@ -746,7 +748,9 @@ interface SpeechBubbleProps {
   turn: ComicTurn;
   isMobile: boolean;
   mediaMaxPx: number;
-  onOpenImage: (images: string[], index: number) => void;
+  imageGroups?: LightboxGroup[];
+  /** Opens the image editor on this image of the chat's gallery. */
+  onEditImage: (groupIndex: number) => void;
   /** Reports whether the content is taller than the room the bubble was given. */
   onOverflowChange?: (overflowing: boolean) => void;
   /** Defaults to the portrait layout: A's bubble points up at A, B's points down at B. */
@@ -777,7 +781,8 @@ const MissingImage: React.FC = () => (
   </BoxAny>
 );
 
-const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx, onOpenImage, onOverflowChange, tail, tailSide, wideOutset = 0, animate }) => {
+const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx, imageGroups, onEditImage, onOverflowChange, tail, tailSide, wideOutset = 0, animate }) => {
+  const { t } = useLanguage();
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const hasMedia = turn.messages.some((message) => message.messageType !== 'text');
   const drafting = turn.messages.some(isDraft);
@@ -791,7 +796,6 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
   );
   const drawn = shape === 'drawn';
   const compact = shape === 'ellipse';
-  const images = turn.messages.filter((message) => message.messageType === 'image').map(getMediaUrl);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [moreBelow, setMoreBelow] = useState(false);
@@ -928,24 +932,41 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
                   sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, justifyContent: turn.side === 'left' ? 'flex-start' : 'flex-end' }}
                 >
                   {group.map((imageMessage) => {
-                    const imageUrl = getMediaUrl(imageMessage);
                     if (failedImages[imageMessage.id]) return <MissingImage key={imageMessage.id} />;
+                    const groupIndex = imageGroups?.findIndex((item) => item.messageId === imageMessage.id) ?? -1;
                     return (
-                      <BoxAny
+                      <ImageHoverPreview
                         key={imageMessage.id}
-                        component="img"
-                        src={imageUrl}
-                        alt=""
-                        onClick={() => onOpenImage(images, Math.max(0, images.indexOf(imageUrl)))}
-                        onError={() => setFailedImages((prev) => ({ ...prev, [imageMessage.id]: true }))}
-                        sx={{
-                          maxWidth: '100%',
-                          maxHeight: mediaMaxPx,
-                          borderRadius: '10px',
-                          border: `1.5px solid ${INK}`,
-                          cursor: 'zoom-in',
-                        }}
-                      />
+                        src={getFullImageUrl(imageMessage)}
+                        alt={t('chat.message.image')}
+                        openOnHover
+                        openOnClick
+                        openOnTap
+                        openOnLongPress={false}
+                        onPreviewAction={imageGroups?.[groupIndex]?.canEdit ? () => onEditImage(groupIndex) : undefined}
+                        previewActionLabel={t('image.editAction')}
+                      >
+                        {(previewProps) => (
+                          <BoxAny
+                            {...previewProps}
+                            component="img"
+                            src={getMediaUrl(imageMessage)}
+                            alt={t('chat.message.image')}
+                            onContextMenu={(event: React.MouseEvent<HTMLElement>) => {
+                              event.preventDefault();
+                            }}
+                            onError={() => setFailedImages((prev) => ({ ...prev, [imageMessage.id]: true }))}
+                            sx={{
+                              maxWidth: '100%',
+                              maxHeight: mediaMaxPx,
+                              borderRadius: '10px',
+                              border: `1.5px solid ${INK}`,
+                              cursor: 'zoom-in',
+                              WebkitTouchCallout: 'none',
+                            }}
+                          />
+                        )}
+                      </ImageHoverPreview>
                     );
                   })}
                 </BoxAny>
@@ -1125,7 +1146,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   const [currentMessageId, setCurrentMessageId] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{ images: string[]; index: number; groupIndex?: number } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   /** The scene prompt the user edited and saved; the next drawing in that chat uses it. */
   const [savedPlan, setSavedPlan] = useState<ScenePlan | null>(null);
@@ -1533,7 +1554,8 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
       turn={turn}
       isMobile={isMobile}
       mediaMaxPx={mediaMaxPx}
-      onOpenImage={openImage}
+      imageGroups={imageGroups}
+      onEditImage={editImage}
       onOverflowChange={reportOverflow}
       tail={(tail === 'down' ? i === turns.length - 1 : i === 0) ? tail : 'none'}
       animate={turn === newTurn}
@@ -1543,7 +1565,11 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   const openPortrait = (url?: string) => {
     if (url) setLightbox({ images: portraitImages, index: Math.max(0, portraitImages.indexOf(url)) });
   };
-  const openImage = (images: string[], imageIndex: number) => setLightbox({ images, index: imageIndex });
+  const editImage = (groupIndex: number) => setLightbox({
+    images: imageGroups?.map((group) => group.sourceUrl) ?? [],
+    index: groupIndex,
+    groupIndex,
+  });
 
   const canGoPrev = index > 0 || (hasOlderMessages && !!panel);
   const canGoNext = index >= 0 && index < lastIndex;
@@ -1590,7 +1616,8 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             turn={turn}
             isMobile={isMobile}
             mediaMaxPx={mediaMaxPx}
-            onOpenImage={openImage}
+            imageGroups={imageGroups}
+            onEditImage={editImage}
             onOverflowChange={reportOverflow}
             tail={tail}
             // Bubbles sit outward, so the tail is on the inner edge, leaning in toward the speaker.
@@ -1849,6 +1876,8 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
         <ImageLightbox
           images={lightbox.images}
           initialIndex={lightbox.index}
+          groups={lightbox.groupIndex === undefined ? undefined : imageGroups}
+          initialGroupIndex={lightbox.groupIndex}
           open
           onClose={() => setLightbox(null)}
         />
