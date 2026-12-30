@@ -28,6 +28,7 @@ export const MessageHistory: React.FC<{
   onGenerateFromText?: (selectedText: string) => Promise<void>;
   imageGroups?: Array<{ sourceUrl: string; messageId: string; canEdit: boolean }>;
   imageGroupIndexByUrl?: Record<string, number>;
+  mediaReferenceNumberByMessageId?: Record<string, number>;
   onClose: () => void;
 }> = ({
   messages,
@@ -38,6 +39,7 @@ export const MessageHistory: React.FC<{
   onGenerateFromText,
   imageGroups,
   imageGroupIndexByUrl,
+  mediaReferenceNumberByMessageId,
   onClose,
 }) => {
   const { language, t } = useLanguage();
@@ -150,6 +152,7 @@ export const MessageHistory: React.FC<{
               imageIndex={imageUrl ? imageGroupIndexByUrl?.[imageUrl] : undefined}
               imageGroups={imageGroups}
               imageGroupIndex={imageUrl ? imageGroupIndexByUrl?.[imageUrl] : undefined}
+              mediaReferenceNumber={mediaReferenceNumberByMessageId?.[message.id]}
             />
           );
         })}</StaticTheme>}

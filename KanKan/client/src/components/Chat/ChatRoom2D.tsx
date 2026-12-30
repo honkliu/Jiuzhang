@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box, Paper, useMediaQuery, useTheme } from '@mui/material';
 import { UserAvatar } from '@/components/Shared/UserAvatar';
 import { ImageLightbox } from '@/components/Shared/ImageLightbox';
+import { MediaReferenceBadge } from '@/components/Shared/MediaReferenceBadge';
 import { ImageHoverPreview } from '@/components/Shared/ImageHoverPreview';
 import { VoiceMessageBubble } from '@/components/Chat/VoiceMessageBubble';
 import { SelectedTextMenu } from '@/components/Shared/SelectedTextMenu';
@@ -152,6 +153,7 @@ interface ParticipantInfo {
 
 interface Chat2DSegment {
   type: 'text' | 'image' | 'video' | 'voice' | 'file';
+  messageId?: string;
   text?: string;
   url?: string;
   duration?: number;
@@ -165,6 +167,7 @@ interface ChatRoom2DProps {
   rightSegments?: Chat2DSegment[];
   imageGroups?: Array<{ sourceUrl: string; messageId: string; canEdit: boolean }>;
   imageGroupIndexByUrl?: Record<string, number>;
+  mediaReferenceNumberByMessageId?: Record<string, number>;
   onGenerateFromText?: (selectedText: string) => Promise<void>;
 }
 
@@ -175,6 +178,7 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
   rightSegments,
   imageGroups,
   imageGroupIndexByUrl,
+  mediaReferenceNumberByMessageId,
   onGenerateFromText,
 }) => {
   const { t } = useLanguage();
@@ -412,8 +416,11 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
               const canEdit = typeof groupIndex === 'number' && imageGroups?.[groupIndex]?.canEdit === true;
 
               return (
-                <ImageHoverPreview
+                <BoxAny
                   key={`${segment.type}-${segment.url}-${index}`}
+                  sx={{ position: 'relative', alignSelf: 'flex-end', flexShrink: 0, maxWidth: imgStripW }}
+                >
+                <ImageHoverPreview
                   src={segment.url}
                   alt="Chat media"
                   openOnHover
@@ -439,11 +446,9 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
                         event.preventDefault();
                       }}
                       sx={{
-                        maxWidth: imgStripW,
+                        maxWidth: '100%',
                         height: 'auto',
                         maxHeight: isMobile ? 88 : 140,
-                        flexShrink: 0,
-                        alignSelf: 'flex-end',
                         display: 'block',
                         borderRadius: '4px',
                         border: '1px solid rgba(0,0,0,0.12)',
@@ -456,6 +461,8 @@ export const ChatRoom2D: React.FC<ChatRoom2DProps> = ({
                     />
                   )}
                 </ImageHoverPreview>
+                <MediaReferenceBadge number={segment.messageId ? mediaReferenceNumberByMessageId?.[segment.messageId] : undefined} />
+                </BoxAny>
               );
             }
 

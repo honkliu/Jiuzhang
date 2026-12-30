@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { useLanguage } from '@/i18n/LanguageContext';
 import type { Chat, Message, Participant } from '@/services/chat.service';
 import { ImageHoverPreview } from '@/components/Shared/ImageHoverPreview';
+import { MediaReferenceBadge } from '@/components/Shared/MediaReferenceBadge';
 import { ImageLightbox } from '@/components/Shared/ImageLightbox';
 import type { User } from '@/types';
 import { ChatMessageContent } from './MessageBubble';
@@ -26,6 +27,7 @@ export interface ChatRoom3DProps {
   onGenerateFromText?: (selectedText: string) => Promise<void>;
   imageGroups?: Array<{ sourceUrl: string; messageId: string; canEdit: boolean }>;
   imageGroupIndexByUrl?: Record<string, number>;
+  mediaReferenceNumberByMessageId?: Record<string, number>;
 }
 
 type Position = [number, number, number];
@@ -290,6 +292,7 @@ const SpeechBubble: React.FC<{
   mentionableNames: string[];
   onOpenImage?: (message: Message, imageUrl: string) => void;
   editActionLabel: string;
+  mediaReferenceNumber?: number;
 }> = ({
   person,
   message,
@@ -298,6 +301,7 @@ const SpeechBubble: React.FC<{
   mentionableNames,
   onOpenImage,
   editActionLabel,
+  mediaReferenceNumber,
 }) => {
   const preview = isTyping ? '...' : getMessagePreview(message);
   const imageUrl = isTyping ? '' : getMessageImageUrl(message);
@@ -340,6 +344,7 @@ const SpeechBubble: React.FC<{
           '&:focus-visible': { outline: `2px solid ${accent}`, outlineOffset: 1 },
         }}>
         {imageUrl ? (
+          <BoxAny sx={{ position: 'relative', width: 'fit-content', mx: 'auto' }}>
           <ImageHoverPreview
             src={imageUrl}
             alt={`${person.displayName} photo`}
@@ -364,7 +369,6 @@ const SpeechBubble: React.FC<{
                   maxWidth: { xs: 56, sm: 110 },
                   height: 'auto',
                   maxHeight: { xs: 88, sm: 140 },
-                  mx: 'auto',
                   objectFit: 'contain',
                   borderRadius: '3px',
                   cursor: onOpenImage ? 'pointer' : 'default',
@@ -377,6 +381,8 @@ const SpeechBubble: React.FC<{
               />
             )}
           </ImageHoverPreview>
+          <MediaReferenceBadge number={mediaReferenceNumber} />
+          </BoxAny>
         ) : (
           <ChatMessageContent text={preview} mentionableNames={mentionableNames} compact />
         )}
@@ -400,6 +406,7 @@ interface AvatarActorProps {
   onOpenImage: (message: Message, imageUrl: string) => void;
   canEditImage: (imageUrl: string) => boolean;
   editActionLabel: string;
+  mediaReferenceNumber?: number;
 }
 
 const AvatarPicker: React.FC<{
@@ -444,7 +451,7 @@ const AvatarPicker: React.FC<{
 const AnimatedAvatarActor: React.FC<AvatarActorProps & { avatar: AnimatedAvatarOption }> = ({
   avatar, person, position, standingPosition = position, rotationY, bubblePosition,
   latestMessage, isTyping, accent, mentionableNames, onSelect, onOpenImage, canEditImage,
-  editActionLabel,
+  editActionLabel, mediaReferenceNumber,
 }) => {
   const gltf = useGLTF(avatar.modelUrl);
   const standingGltf = useGLTF(avatar.motionUrls.standing);
@@ -683,6 +690,7 @@ const AnimatedAvatarActor: React.FC<AvatarActorProps & { avatar: AnimatedAvatarO
           ? onOpenImage
           : undefined}
         editActionLabel={editActionLabel}
+        mediaReferenceNumber={mediaReferenceNumber}
       />
     </Html>
   </>;
@@ -691,7 +699,7 @@ const AnimatedAvatarActor: React.FC<AvatarActorProps & { avatar: AnimatedAvatarO
 const StaticAvatarActor: React.FC<AvatarActorProps & { avatar: StaticAvatarOption }> = ({
   avatar, person, position, rotationY, bubblePosition, latestMessage,
   isTyping, accent, phase, mentionableNames, onSelect, onOpenImage, canEditImage,
-  editActionLabel,
+  editActionLabel, mediaReferenceNumber,
 }) => {
   const gltf = useGLTF(avatar.modelUrl);
   const { gl, invalidate } = useThree();
@@ -802,6 +810,7 @@ const StaticAvatarActor: React.FC<AvatarActorProps & { avatar: StaticAvatarOptio
           ? onOpenImage
           : undefined}
         editActionLabel={editActionLabel}
+        mediaReferenceNumber={mediaReferenceNumber}
       />
     </Html>
   </>;
@@ -822,6 +831,7 @@ const RoomModels: React.FC<{
   onOpenImage: (message: Message, imageUrl: string) => void;
   canEditImage: (imageUrl: string) => boolean;
   editActionLabel: string;
+  mediaReferenceNumberByMessageId?: Record<string, number>;
 }> = ({
   people,
   latestBySender,
@@ -831,6 +841,7 @@ const RoomModels: React.FC<{
   onOpenImage,
   canEditImage,
   editActionLabel,
+  mediaReferenceNumberByMessageId,
 }) => {
   const roomGltf = useGLTF(ROOM_MODEL_URL);
   const roomScene = useMemo(() => {
@@ -839,6 +850,10 @@ const RoomModels: React.FC<{
     return clone;
   }, [roomGltf.scene]);
   const mentionableNames = people.map((person) => person.displayName);
+  const latestReferenceNumber = (person: RoomPerson) => {
+    const latest = latestBySender.get(person.userId);
+    return latest ? mediaReferenceNumberByMessageId?.[latest.id] : undefined;
+  };
   const leftAvatar = AVATAR_OPTIONS.find((option) => option.id === avatarSelections[people[0]?.userId])
     ?? AVATAR_OPTIONS[0];
   const rightAvatar = AVATAR_OPTIONS.find((option) => option.id === avatarSelections[people[1]?.userId])
@@ -859,6 +874,7 @@ const RoomModels: React.FC<{
         rotationY={Math.PI / 2} bubblePosition={scaleWithRoom([-1.9, 2.2, 0.8])}
         latestMessage={latestBySender.get(people[0].userId)} isTyping={typingIds.has(people[0].userId)}
         accent="#2f7d5a" phase={0} mentionableNames={mentionableNames} onSelect={() => onPickAvatar(0)}
+        mediaReferenceNumber={latestReferenceNumber(people[0])}
         onOpenImage={onOpenImage}
         canEditImage={canEditImage}
         editActionLabel={editActionLabel}
@@ -870,6 +886,7 @@ const RoomModels: React.FC<{
         rotationY={-Math.PI * 0.15} bubblePosition={scaleWithRoom([1.6, 1.85, -1.2])}
         latestMessage={latestBySender.get(people[1].userId)} isTyping={typingIds.has(people[1].userId)}
         accent="#b66a4b" phase={Math.PI} mentionableNames={mentionableNames} onSelect={() => onPickAvatar(1)}
+        mediaReferenceNumber={latestReferenceNumber(people[1])}
         onOpenImage={onOpenImage}
         canEditImage={canEditImage}
         editActionLabel={editActionLabel}
@@ -942,6 +959,7 @@ export const ChatRoom3D: React.FC<ChatRoom3DProps> = ({
   onGenerateFromText,
   imageGroups,
   imageGroupIndexByUrl,
+  mediaReferenceNumberByMessageId,
 }) => {
   const { t } = useLanguage();
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -1017,6 +1035,7 @@ export const ChatRoom3D: React.FC<ChatRoom3DProps> = ({
             onOpenImage={openImage}
             canEditImage={canEditImage}
             editActionLabel={t('image.editAction')}
+            mediaReferenceNumberByMessageId={mediaReferenceNumberByMessageId}
           />
         </Suspense>
       </Canvas>
@@ -1069,6 +1088,7 @@ export const ChatRoom3D: React.FC<ChatRoom3DProps> = ({
           onGenerateFromText={onGenerateFromText}
           imageGroups={imageGroups}
           imageGroupIndexByUrl={imageGroupIndexByUrl}
+          mediaReferenceNumberByMessageId={mediaReferenceNumberByMessageId}
           onClose={() => setHistoryOpen(false)}
         />
       )}

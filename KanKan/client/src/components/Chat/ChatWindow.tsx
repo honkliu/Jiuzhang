@@ -178,6 +178,7 @@ interface LightboxGroup {
 
 interface Chat2DSegment {
   type: 'text' | 'image' | 'video' | 'voice' | 'file';
+  messageId?: string;
   text?: string;
   url?: string;
   duration?: number;
@@ -364,6 +365,7 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
         onGenerateFromText={onGenerateFromText}
         imageGroups={imageGroups}
         imageGroupIndexByUrl={imageGroupIndexByUrl}
+        mediaReferenceNumberByMessageId={mediaReferenceNumberByMessageId}
       />
     );
   }
@@ -381,6 +383,7 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
           onGenerateFromText={onGenerateFromText}
           imageGroups={imageGroups}
           imageGroupIndexByUrl={imageGroupIndexByUrl}
+          mediaReferenceNumberByMessageId={mediaReferenceNumberByMessageId}
         />
         {loading && mergedMessages.length === 0 ? (
           <BoxAny
@@ -409,6 +412,7 @@ const ChatMessages: React.FC<ChatMessagesProps> = React.memo(({
         rightSegments={right2D.segments}
         imageGroups={imageGroups}
         imageGroupIndexByUrl={imageGroupIndexByUrl}
+        mediaReferenceNumberByMessageId={mediaReferenceNumberByMessageId}
         onGenerateFromText={onGenerateFromText}
       />
     );
@@ -2501,6 +2505,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ onBack, onToggleSidebar,
 
       segments.push({
         type: msg.messageType,
+        messageId: msg.id,
         url,
         duration: 'duration' in msg ? msg.duration : undefined,
         fileName: 'fileName' in msg ? msg.fileName : undefined,

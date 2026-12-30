@@ -6,6 +6,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { UserAvatar } from '@/components/Shared/UserAvatar';
 import { ImageHoverPreview } from '@/components/Shared/ImageHoverPreview';
+import { MediaReferenceBadge } from '@/components/Shared/MediaReferenceBadge';
 import { ImageLightbox, type LightboxGroup } from '@/components/Shared/ImageLightbox';
 import { VoiceMessageBubble } from '@/components/Chat/VoiceMessageBubble';
 import { MessageHistory } from '@/components/Chat/MessageHistory';
@@ -150,6 +151,7 @@ interface ChatRoom4DProps {
   onGenerateFromText?: (selectedText: string) => Promise<void>;
   imageGroups?: LightboxGroup[];
   imageGroupIndexByUrl?: Record<string, number>;
+  mediaReferenceNumberByMessageId?: Record<string, number>;
 }
 
 const getMediaUrl = (message: Message) => message.thumbnailUrl || message.mediaUrl || '';
@@ -749,6 +751,7 @@ interface SpeechBubbleProps {
   isMobile: boolean;
   mediaMaxPx: number;
   imageGroups?: LightboxGroup[];
+  mediaReferenceNumberByMessageId?: Record<string, number>;
   /** Opens the image editor on this image of the chat's gallery. */
   onEditImage: (groupIndex: number) => void;
   /** Reports whether the content is taller than the room the bubble was given. */
@@ -781,7 +784,7 @@ const MissingImage: React.FC = () => (
   </BoxAny>
 );
 
-const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx, imageGroups, onEditImage, onOverflowChange, tail, tailSide, wideOutset = 0, animate }) => {
+const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx, imageGroups, mediaReferenceNumberByMessageId, onEditImage, onOverflowChange, tail, tailSide, wideOutset = 0, animate }) => {
   const { t } = useLanguage();
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const hasMedia = turn.messages.some((message) => message.messageType !== 'text');
@@ -935,8 +938,8 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
                     if (failedImages[imageMessage.id]) return <MissingImage key={imageMessage.id} />;
                     const groupIndex = imageGroups?.findIndex((item) => item.messageId === imageMessage.id) ?? -1;
                     return (
+                      <BoxAny key={imageMessage.id} sx={{ position: 'relative', maxWidth: '100%' }}>
                       <ImageHoverPreview
-                        key={imageMessage.id}
                         src={getFullImageUrl(imageMessage)}
                         alt={t('chat.message.image')}
                         openOnHover
@@ -957,6 +960,7 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
                             }}
                             onError={() => setFailedImages((prev) => ({ ...prev, [imageMessage.id]: true }))}
                             sx={{
+                              display: 'block',
                               maxWidth: '100%',
                               maxHeight: mediaMaxPx,
                               borderRadius: '10px',
@@ -967,6 +971,8 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
                           />
                         )}
                       </ImageHoverPreview>
+                      <MediaReferenceBadge number={mediaReferenceNumberByMessageId?.[imageMessage.id]} />
+                      </BoxAny>
                     );
                   })}
                 </BoxAny>
@@ -1128,6 +1134,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   onGenerateFromText,
   imageGroups,
   imageGroupIndexByUrl,
+  mediaReferenceNumberByMessageId,
 }) => {
   const { t } = useLanguage();
   const theme = useTheme();
@@ -1555,6 +1562,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
       isMobile={isMobile}
       mediaMaxPx={mediaMaxPx}
       imageGroups={imageGroups}
+      mediaReferenceNumberByMessageId={mediaReferenceNumberByMessageId}
       onEditImage={editImage}
       onOverflowChange={reportOverflow}
       tail={(tail === 'down' ? i === turns.length - 1 : i === 0) ? tail : 'none'}
@@ -1617,6 +1625,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             isMobile={isMobile}
             mediaMaxPx={mediaMaxPx}
             imageGroups={imageGroups}
+            mediaReferenceNumberByMessageId={mediaReferenceNumberByMessageId}
             onEditImage={editImage}
             onOverflowChange={reportOverflow}
             tail={tail}
@@ -1980,6 +1989,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
           onGenerateFromText={onGenerateFromText}
           imageGroups={imageGroups}
           imageGroupIndexByUrl={imageGroupIndexByUrl}
+          mediaReferenceNumberByMessageId={mediaReferenceNumberByMessageId}
           onClose={() => setHistoryOpen(false)}
         />
       ) : null}
