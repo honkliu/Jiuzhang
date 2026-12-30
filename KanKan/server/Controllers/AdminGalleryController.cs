@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using KanKan.API.Domain;
+using KanKan.API.Models;
 using KanKan.API.Models.DTOs.Photo;
 using KanKan.API.Models.Entities;
 using KanKan.API.Repositories.Implementations;
@@ -23,6 +25,9 @@ public class AdminGalleryController : ControllerBase
         ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif"
     };
 
+    // Must match BACKGROUND_PREFIX in ChatRoom4D.tsx: comic pictures travel in a text message's FileName.
+    private const string ComicBackgroundPrefix = "kankan4d-bg:";
+
     private readonly IUserRepository _userRepository;
     private readonly IChatUserRepository _chatUserRepository;
     private readonly IPhotoRepository _photoRepository;
@@ -37,6 +42,7 @@ public class AdminGalleryController : ControllerBase
     private readonly IWebHostEnvironment _environment;
     private readonly IMongoCollection<Message> _messages;
     private readonly IMongoCollection<Moment> _moments;
+    private readonly IMongoCollection<ImageGenerationJob> _generationJobs;
 
     public AdminGalleryController(
         IUserRepository userRepository,
@@ -70,6 +76,7 @@ public class AdminGalleryController : ControllerBase
         var database = mongoClient.GetDatabase(configuration["MongoDB:DatabaseName"] ?? "KanKanDB");
         _messages = database.GetCollection<Message>(configuration["MongoDB:Collections:Messages"] ?? "Messages");
         _moments = database.GetCollection<Moment>(configuration["MongoDB:Collections:Moments"] ?? "Moments");
+        _generationJobs = database.GetCollection<ImageGenerationJob>("imageGenerationJobs");
     }
 
     [HttpGet("photos")]
@@ -184,7 +191,7 @@ public class AdminGalleryController : ControllerBase
 
         AddUrls(urls, (await _photoRepository.GetByOwnerIdAsync(user.Id)).Select(photo => photo.ImageUrl));
         AddUrls(urls, await GetOwnMomentImageUrlsAsync(user.Id));
-        AddUrls(urls, await GetChatImageUrlsAsync(user.Id));
+        AddUrls(urls, await GetChatAndGeneratedImageUrlsAsync(user.Id));
         AddUrls(urls, await GetReceiptImageUrlsAsync(user.Id));
         AddUrls(urls, await GetFamilyImageUrlsAsync(user));
         AddUrls(urls, await GetNotebookImageUrlsAsync(user));
@@ -198,26 +205,88 @@ public class AdminGalleryController : ControllerBase
         return moments.SelectMany(moment => moment.Content.MediaUrls ?? new List<string>());
     }
 
-    private async Task<IEnumerable<string?>> GetChatImageUrlsAsync(string userId)
+    /// <summary>
+    /// Pictures in the user's chats, plus pictures the user generated that no chat message carries.
+    /// A generated picture that was sent follows its messages, so deleting or clearing them hides it.
+    /// </summary>
+    private async Task<IEnumerable<string?>> GetChatAndGeneratedImageUrlsAsync(string userId)
     {
         var chatUsers = await _chatUserRepository.GetUserChatsAsync(userId);
-        if (chatUsers.Count == 0)
-        {
-            return Array.Empty<string?>();
-        }
-
         var chatIds = chatUsers.Select(chatUser => chatUser.ChatId).Distinct(StringComparer.Ordinal).ToList();
         var clearedByChatId = chatUsers.ToDictionary(chatUser => chatUser.ChatId, chatUser => chatUser.ClearedAt, StringComparer.Ordinal);
         var messages = await _messages
             .Find(message => chatIds.Contains(message.ChatId)
                 && message.Type == "message"
-                && !message.IsDeleted
-                && message.MessageType == "image")
+                && (message.MessageType == "image"
+                    || (message.MessageType == "text" && message.Content.FileName!.StartsWith(ComicBackgroundPrefix))))
             .ToListAsync();
 
-        return messages
-            .Where(message => !clearedByChatId.TryGetValue(message.ChatId, out var clearedAt) || clearedAt == null || message.Timestamp > clearedAt.Value)
-            .SelectMany(message => new[] { message.Content.MediaUrl, message.Content.ThumbnailUrl });
+        var visibleUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sentUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var message in messages)
+        {
+            var messageUrls = GetMessageImageUrls(message).ToList();
+            AddUrls(sentUrls, messageUrls);
+
+            var isCleared = clearedByChatId.TryGetValue(message.ChatId, out var clearedAt)
+                && clearedAt != null
+                && message.Timestamp <= clearedAt.Value;
+            if (!message.IsDeleted && !isCleared)
+            {
+                AddUrls(visibleUrls, messageUrls);
+            }
+        }
+
+        var jobs = await _generationJobs.Find(job => job.UserId == userId).ToListAsync();
+        AddUrls(visibleUrls, jobs
+            .SelectMany(job => job.Results?.GeneratedUrls ?? new List<string>())
+            .Where(url => !sentUrls.Contains(url)));
+
+        return visibleUrls;
+    }
+
+    private static IEnumerable<string?> GetMessageImageUrls(Message message)
+    {
+        return message.MessageType == "image"
+            ? new[] { message.Content.MediaUrl, message.Content.ThumbnailUrl }
+            : GetComicBackgroundUrls(message.Content.FileName);
+    }
+
+    private static List<string?> GetComicBackgroundUrls(string? stamp)
+    {
+        var urls = new List<string?>();
+        if (stamp == null || !stamp.StartsWith(ComicBackgroundPrefix, StringComparison.Ordinal))
+        {
+            return urls;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(stamp[ComicBackgroundPrefix.Length..]);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return urls;
+            }
+
+            if (root.TryGetProperty("pair", out var pair) && pair.ValueKind == JsonValueKind.String)
+            {
+                urls.Add(pair.GetString());
+            }
+
+            if (root.TryGetProperty("portraits", out var portraits) && portraits.ValueKind == JsonValueKind.Object)
+            {
+                urls.AddRange(portraits.EnumerateObject()
+                    .Where(portrait => portrait.Value.ValueKind == JsonValueKind.String)
+                    .Select(portrait => portrait.Value.GetString()));
+            }
+        }
+        catch (JsonException)
+        {
+            // Not a comic background.
+        }
+
+        return urls;
     }
 
     private async Task<IEnumerable<string?>> GetReceiptImageUrlsAsync(string userId)
