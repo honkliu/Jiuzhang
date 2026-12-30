@@ -1218,7 +1218,9 @@ public class ImageGenerationService : IImageGenerationService
 
     private static string NormalizeAssetPath(string url)
     {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var absoluteUri))
+        // On Linux a rooted path also parses as an absolute file:// URI, which would escape its query into the path.
+        if (Uri.TryCreate(url, UriKind.Absolute, out var absoluteUri)
+            && (absoluteUri.Scheme == Uri.UriSchemeHttp || absoluteUri.Scheme == Uri.UriSchemeHttps))
         {
             return absoluteUri.AbsolutePath;
         }

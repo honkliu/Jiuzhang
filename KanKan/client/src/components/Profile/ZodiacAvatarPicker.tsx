@@ -39,13 +39,13 @@ const AvatarOptionTile: React.FC<AvatarOptionTileProps> = ({
           tabIndex={disabled ? -1 : 0}
           onClick={() => {
             if (disabled) return;
-            onSelect(avatar.avatarImageId, avatar.imageUrl);
+            onSelect(avatar.avatarImageId, avatar.fullImageUrl);
           }}
           onKeyDown={(e: any) => {
             if (disabled) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              onSelect(avatar.avatarImageId, avatar.imageUrl);
+              onSelect(avatar.avatarImageId, avatar.fullImageUrl);
             }
           }}
           sx={{
