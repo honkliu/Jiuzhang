@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using KanKan.API.Domain;
 using KanKan.API.Models.DTOs.Chat;
 using KanKan.API.Models.Entities;
@@ -14,6 +16,11 @@ public static class ChatDomain
     public const string AgentHandle = "assistant_1003";
     public const string AgentAvatarUrl = "/zodiac/assistant.png";
     public const string AgentBio = "AI assistant";
+
+    // Mirrors the web client: "/p ..." or "@name /p ...".
+    private static readonly Regex ChatCommandPattern = new(@"^\s*(@\S+\s+)?/(w|wa|h|b|i|r|p|a|e)(\s|$)", RegexOptions.Compiled);
+
+    public static bool IsChatCommand(string text) => ChatCommandPattern.IsMatch(text);
 
     public static User CreateAgentUser(DateTime? timestamp = null)
     {

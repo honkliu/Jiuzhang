@@ -636,6 +636,9 @@ public class ChatHub : Hub
         if (message.MessageType != "text" || string.IsNullOrWhiteSpace(message.Content.Text))
             return false;
 
+        if (ChatDomain.IsChatCommand(message.Content.Text))
+            return false;
+
         if (IsDirectChatWithAgent(chat))
             return true;
 
