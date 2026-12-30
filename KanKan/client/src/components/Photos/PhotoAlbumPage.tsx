@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box as MuiBox, Typography, Paper, Container, Button, Chip,
   Dialog, DialogTitle, DialogContent, DialogActions,
@@ -93,6 +93,25 @@ const getFirstLayerPhotos = (items: PhotoDto[], allItems: PhotoDto[] = items) =>
     const parentPath = imageUrl ? getImmediateGeneratedParentPath(imageUrl) : null;
     return !parentPath || !photoByPath.has(parentPath);
   });
+};
+
+/** How many edits are folded under each first-layer photo, by image path. */
+const countStackedPhotos = (items: PhotoDto[]) => {
+  const photoByPath = buildPhotoPathMap(items);
+  const counts = new Map<string, number>();
+  for (const path of photoByPath.keys()) {
+    let rootPath = path;
+    let parentPath = getImmediateGeneratedParentPath(rootPath);
+    while (parentPath && photoByPath.has(parentPath)) {
+      rootPath = parentPath;
+      parentPath = getImmediateGeneratedParentPath(rootPath);
+    }
+    if (rootPath !== path) {
+      counts.set(rootPath, (counts.get(rootPath) ?? 0) + 1);
+    }
+  }
+
+  return counts;
 };
 
 const sortPhotosDesc = (items: PhotoDto[], accessor: (photo: PhotoDto) => string | undefined) => {
@@ -433,6 +452,12 @@ const PhotoAlbumPage: React.FC<PhotoAlbumPageProps> = ({
       .map(group => ({ ...group, photos: getFirstLayerPhotos(group.photos, photos) }))
       .filter(group => group.photos.length > 0)
     : grouped;
+
+  const stackedCounts = useMemo(
+    () => (organizeGeneratedImages ? countStackedPhotos(photos) : new Map<string, number>()),
+    [organizeGeneratedImages, photos],
+  );
+  const stackedCountOf = (photo: PhotoDto) => stackedCounts.get(getImagePath(photoService.getImageUrl(photo) || '')) ?? 0;
 
   const closeLightbox = useCallback(() => {
     setLightbox(null);
@@ -920,6 +945,7 @@ const PhotoAlbumPage: React.FC<PhotoAlbumPageProps> = ({
                     <PhotoCard
                       key={photo.id}
                       photo={photo}
+                      stackedCount={stackedCountOf(photo)}
                       onClick={() => openLightbox(photo)}
                       onDelete={showDelete ? () => handleDelete(photo.id) : undefined}
                       onExtract={showExtraction ? handleExtractPhoto : undefined}
@@ -938,6 +964,7 @@ const PhotoAlbumPage: React.FC<PhotoAlbumPageProps> = ({
               <PhotoCard
                 key={photo.id}
                 photo={photo}
+                stackedCount={stackedCountOf(photo)}
                 onClick={() => openLightbox(photo)}
                 onDelete={showDelete ? () => handleDelete(photo.id) : undefined}
                 onExtract={showExtraction ? handleExtractPhoto : undefined}

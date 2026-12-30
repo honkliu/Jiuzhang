@@ -8,6 +8,8 @@ import { photoService, type PhotoDto } from '@/services/photo.service';
 
 interface PhotoCardProps {
   photo: PhotoDto;
+  /** Edits folded under this photo; shown as a number in the corner. */
+  stackedCount?: number;
   onClick: () => void;
   onDelete?: () => void;
   onExtract?: (photo: PhotoDto) => void;
@@ -16,7 +18,7 @@ interface PhotoCardProps {
   onToggleSelect?: (id: string) => void;
 }
 
-const PhotoCard: React.FC<PhotoCardProps> = ({ photo, onClick, onDelete, onExtract, onOpenReceipt, isSelected = false, onToggleSelect }) => {
+const PhotoCard: React.FC<PhotoCardProps> = ({ photo, stackedCount = 0, onClick, onDelete, onExtract, onOpenReceipt, isSelected = false, onToggleSelect }) => {
   const imageUrl = photoService.getImageUrl(photo);
   const photoLabel = photoService.getDisplayLabel(photo);
   const hasReceipt = photo.associatedReceiptIds.length > 0;
@@ -78,6 +80,16 @@ const PhotoCard: React.FC<PhotoCardProps> = ({ photo, onClick, onDelete, onExtra
             <Delete sx={{ fontSize: 13 }} />
           </IconButton>
         </Box>
+        {stackedCount > 0 && (
+          <Box sx={{
+            position: 'absolute', right: 8, bottom: 8, zIndex: 3, pointerEvents: 'none',
+            minWidth: 20, height: 20, px: '6px', borderRadius: '10px',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            bgcolor: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: '0.72rem', lineHeight: 1,
+          }}>
+            {stackedCount}
+          </Box>
+        )}
         <Box sx={{ position: 'absolute', left: 8, right: 8, bottom: 8, zIndex: 2, display: 'flex', gap: 0.75 }}>
           {onExtract && (
             <Button
