@@ -303,9 +303,23 @@ public class ImageGenerationService : IImageGenerationService
         }
 
         var sourceFilePath = ResolveStaticAssetFilePath(normalizedPath);
-        var folderPath = Path.GetDirectoryName(sourceFilePath) ?? GetUploadsPath();
+        var folderPath = GetGeneratedOutputDirectory(sourceFilePath);
         var urlDirectory = GetUrlDirectoryFromFilePath(folderPath);
         return (folderPath, urlDirectory.TrimEnd('/') + "/");
+    }
+
+    /// <summary>
+    /// Generated images stay beside an uploaded source; those made from built-in assets go to uploads,
+    /// because every file in the zodiac folder is offered to all users as an avatar.
+    /// </summary>
+    private string GetGeneratedOutputDirectory(string sourceFilePath)
+    {
+        var uploadsPath = Path.GetFullPath(GetUploadsPath());
+        var sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(sourceFilePath));
+        return sourceDirectory != null
+            && (sourceDirectory + Path.DirectorySeparatorChar).StartsWith(uploadsPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? sourceDirectory
+            : uploadsPath;
     }
 
     private static string? ResolveSourceUrlFromIdentifier(string sourceId)
@@ -1152,7 +1166,7 @@ public class ImageGenerationService : IImageGenerationService
 
         var fileName = Path.GetFileName(filePath);
         var extension = Path.GetExtension(fileName);
-        var directoryPath = Path.GetDirectoryName(filePath) ?? GetUploadsPath();
+        var directoryPath = GetGeneratedOutputDirectory(filePath);
         return new ResolvedImageSource
         {
             Bytes = await File.ReadAllBytesAsync(filePath),
