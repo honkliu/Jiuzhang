@@ -197,8 +197,8 @@ export const Login: React.FC = () => {
               {showRegistrationHelp && (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1, lineHeight: 1.7 }}>
                   {language === 'zh'
-                    ? '先填写邮箱并继续，向管理员索取验证码，然后输入验证码、昵称和密码完成注册。'
-                    : 'Enter your email, ask an admin for the code, then enter the code, name, and password to finish.'}
+                    ? '先填写账号并继续，向管理员索取验证码，然后输入验证码、昵称和密码完成注册。'
+                    : 'Enter an account, ask an admin for the code, then enter the code, name, and password to finish.'}
                 </Typography>
               )}
             </div>

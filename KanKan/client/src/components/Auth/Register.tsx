@@ -124,6 +124,8 @@ export const Register: React.FC = () => {
                 fullWidth
                 id="email"
                 label={t('auth.login.email')}
+                placeholder={t('auth.accountExample')}
+                helperText={t('auth.register.accountHint')}
                 name="email"
                 autoComplete="email"
                 autoFocus

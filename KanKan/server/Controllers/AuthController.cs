@@ -66,7 +66,7 @@ public class AuthController : ControllerBase
             // Check if email already exists
             var existingUser = await _authService.GetUserByEmailAsync(request.Email);
             if (existingUser != null)
-                return BadRequest(new { message = "Email already registered" });
+                return BadRequest(new { message = "Account already registered" });
 
             var emailLower = request.Email.Trim().ToLower();
             var existingCode = await _authService.GetActiveVerificationCodeAsync(emailLower, "registration");
@@ -148,14 +148,14 @@ public class AuthController : ControllerBase
             );
 
             if (user == null)
-                return Unauthorized(new { message = "Invalid email or password" });
+                return Unauthorized(new { message = "Invalid account or password" });
 
             if (user.IsDisabled)
                 return BadRequest(new { message = "Account disabled" });
 
             // Check if email is verified
             if (!user.EmailVerified)
-                return BadRequest(new { message = "Please verify your email first" });
+                return BadRequest(new { message = "Please verify your account first" });
 
             // Generate tokens
             var accessToken = _authService.GenerateAccessToken(user);

@@ -6,8 +6,8 @@ Registration has two steps.
 
 Registration flow:
 
-- On the sign-in page, open registration, enter your email, and continue.
-- The system prepares a registration verification code for that email and notifies admins.
+- On the sign-in page, open registration, enter an account, and continue. An account looks like `name@group`: choose both the name and the group yourself, and an admin will approve it.
+- The system prepares a registration verification code for that account and notifies admins.
 - Ask an admin for the code. Admins can see pending registration codes on the verification page.
 - Return to registration and enter the code, display name, password, and confirmation password.
 - Display name must be at least 2 characters. Password must be at least 8 characters, and both password fields must match.
@@ -15,8 +15,8 @@ Registration flow:
 
 Notes:
 
-- Your email is your account name; the same email cannot be registered twice.
-- If the email is wrong, use Change Email to return to the first step.
+- You sign in with your account; the same account cannot be registered twice.
+- If the account is wrong, use Change account to return to the first step.
 - If the code is invalid or expired, ask an admin to refresh or provide a new code.
 
 ## Chat
@@ -64,7 +64,7 @@ npm install -g bbtalk-0.1.0.tgz
 - Sign in and start chatting:
 
 ```powershell
-bbtalk login <email> <password> --base-url https://talko.eastasia.cloudapp.azure.com/api
+bbtalk login <account> <password> --base-url https://talko.eastasia.cloudapp.azure.com/api
 ```
 
 - Later, start it:
