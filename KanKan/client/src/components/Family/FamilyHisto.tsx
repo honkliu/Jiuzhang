@@ -93,6 +93,8 @@ export interface FamilyHistoHandle {
   setPendingHighlight: (personId: string) => void;
   highlightPerson: (personId: string) => void;
   setShiftDirection: (dir: number) => void;
+  /** Back to 100%, staying with the given person if they are in view, or else with the rightmost person in view. */
+  resetZoom: (personId: string | null) => void;
 }
 
 interface Props {
@@ -107,6 +109,8 @@ interface Props {
   onClearSelection: () => void;
   onShiftUp: () => void;
   onShiftDown: () => void;
+  /** 1 is the size at which the generations fill the frame. */
+  onZoomChange: (zoom: number) => void;
 }
 
 // ─── Helpers ───
@@ -368,7 +372,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
     root, tree, visibleStartDepth, maxVisibleDepth,
     canShiftUp, canShiftDown,
     onNodeClick, onExpandDepth,
-    onClearSelection, onShiftUp, onShiftDown,
+    onClearSelection, onShiftUp, onShiftDown, onZoomChange,
   } = props;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -437,6 +441,8 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
   onShiftUpRef.current = onShiftUp;
   const onShiftDownRef = useRef(onShiftDown);
   onShiftDownRef.current = onShiftDown;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
   const suppressClearUntilRef = useRef(0);
 
   const updateRightmostVisible = useCallback((svg: SVGSVGElement, t: d3.ZoomTransform) => {
@@ -505,6 +511,25 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
     },
     setShiftDirection(dir: number) {
       shiftDirRef.current = dir;
+    },
+    resetZoom(personId: string | null) {
+      const svg = svgRef.current;
+      const nodes = allFlatRef.current;
+      if (!svg || !zoomRef.current || animatingRef.current || nodes.length === 0) return;
+      const viewW = svg.clientWidth - GEN_STRIP_W;
+      const t = lastTransformRef.current;
+      const inView = nodes.filter(node => {
+        const x = t.applyX(node._x);
+        return x >= 0 && x <= viewW;
+      });
+      const candidates = inView.length > 0 ? inView : nodes;
+      const anchor = candidates.find(node => personId !== null && matchesNodeIdentity(node.data, personId))
+        ?? candidates.reduce((best, node) => (node._x > best._x ? node : best));
+      const k = geometryRef.current.fitK;
+      d3.select(svg).call(
+        zoomRef.current.transform as any,
+        d3.zoomIdentity.translate(viewW - 30 - anchor._x * k, t.y).scale(k),
+      );
     },
   }));
 
@@ -1367,6 +1392,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
             .scale(constrained.k);
 
           lastTransformRef.current = finalT;
+          onZoomChangeRef.current(finalT.k / geometryRef.current.fitK);
           d3.select(svgRef.current!).select<SVGGElement>('.tree-group')
             .attr('transform', finalT.toString());
 

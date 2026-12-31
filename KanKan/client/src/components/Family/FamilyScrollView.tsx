@@ -399,6 +399,8 @@ export interface FamilyScrollViewHandle {
   showPerson: (personId: string) => void;
   /** Scrolls to the person, at the position that was clicked if they are drawn twice. */
   centerOnPerson: (personId: string) => void;
+  /** Back to 100%, staying with the given person if they are in view, or else with the rightmost person in view. */
+  resetZoom: (personId: string | null) => void;
 }
 
 interface FamilyScrollViewProps extends Omit<FamilySheetProps, 'layout' | 'branch' | 'highlightLinks'> {
@@ -412,6 +414,8 @@ interface FamilyScrollViewProps extends Omit<FamilySheetProps, 'layout' | 'branc
   onClearSelection: () => void;
   onShiftUp: () => void;
   onShiftDown: () => void;
+  /** 1 is the size at which the generations fill the frame. */
+  onZoomChange: (zoom: number) => void;
 }
 
 /** The tree view's drawing order: from the right, children before their parents. */
@@ -425,7 +429,7 @@ interface Reveal {
 /** The family tree drawn like a printed genealogy, as one continuous sheet read from right to left. */
 export const FamilyScrollView = forwardRef<FamilyScrollViewHandle, FamilyScrollViewProps>(({
   root, tree, visibleStartDepth, maxVisibleDepth, selectedPersonId, pickedKeys, onPickedKeysChange, isMobile,
-  onNodeClick, onExpandDepth, onClearSelection, onShiftUp, onShiftDown,
+  onNodeClick, onExpandDepth, onClearSelection, onShiftUp, onShiftDown, onZoomChange,
 }, ref) => {
   const [{ frameWidth, frameHeight }, setFrame] = useState({ frameWidth: 0, frameHeight: 0 });
   /** 1 is the size at which the generations fill the frame. */
@@ -501,12 +505,22 @@ export const FamilyScrollView = forwardRef<FamilyScrollViewHandle, FamilyScrollV
   }, [highlightedId, onPickedKeysChange]);
 
   /** How far to scroll so that the person's place in the finished sheet is next to the strip. */
-  const distanceToEdge = (person: PlacedPerson) => {
+  const distanceToEdge = (person: PlacedPerson, atScale = scale) => {
     const container = containerRef.current;
     const sheet = sheetRef.current;
     if (!container || !sheet) return 0;
-    return sheet.getBoundingClientRect().left + (person.x + rightReach(person) + CANVAS_PADDING) * scale
+    return sheet.getBoundingClientRect().left + (person.x + rightReach(person) + CANVAS_PADDING) * atScale
       - (container.getBoundingClientRect().right - STRIP_WIDTH);
+  };
+
+  const peopleInView = () => {
+    const view = containerRef.current?.getBoundingClientRect();
+    const sheet = sheetRef.current?.getBoundingClientRect();
+    if (!view || !sheet) return [];
+    return visible.filter(({ x }) => {
+      const screenX = sheet.left + x * scale;
+      return screenX >= view.left && screenX <= view.right - STRIP_WIDTH;
+    });
   };
 
   useImperativeHandle(ref, () => {
@@ -532,27 +546,30 @@ export const FamilyScrollView = forwardRef<FamilyScrollViewHandle, FamilyScrollV
       centerOnPerson(personId: string) {
         requestAnimationFrame(() => scrollToPerson(personId, pickedKeys[personId]));
       },
+      resetZoom(personId: string | null) {
+        const container = containerRef.current;
+        if (!container) return;
+        const inView = peopleInView();
+        const candidates = inView.length > 0 ? inView : visible;
+        const anchor = candidates.find(person => person.personId === personId && (pickedKeys[person.personId] ?? person.key) === person.key)
+          ?? candidates.reduce((best, person) => (person.x + rightReach(person) > best.x + rightReach(best) ? person : best));
+        flushSync(() => {
+          setZoom(1);
+          onZoomChange(1);
+        });
+        container.scrollLeft += distanceToEdge(anchor, fitScale);
+      },
     };
   });
 
   /** Follows the rightmost person in view in the deepest row, like the tree view: down to their children or up to their parent. */
   const shiftGenerations = (direction: 1 | -1) => {
-    const container = containerRef.current;
-    const sheet = sheetRef.current;
-    if (container && sheet) {
-      const view = container.getBoundingClientRect();
-      const sheetLeft = sheet.getBoundingClientRect().left;
-      const inView = visible.filter(({ x }) => {
-        const screenX = sheetLeft + x * scale;
-        return screenX >= view.left && screenX <= view.right - STRIP_WIDTH;
-      });
-      const base = inView.reduce<PlacedPerson | null>((best, person) => (
-        !best || person.depth > best.depth || (person.depth === best.depth && person.x > best.x) ? person : best
-      ), null);
-      const isLastRow = base?.depth === visibleStartDepth + rows.length - 1;
-      const next = direction > 0 ? !isLastRow && base?.children[0] : base?.parent;
-      shiftRef.current = { direction, anchorKey: (next || base)?.key ?? null };
-    }
+    const base = peopleInView().reduce<PlacedPerson | null>((best, person) => (
+      !best || person.depth > best.depth || (person.depth === best.depth && person.x > best.x) ? person : best
+    ), null);
+    const isLastRow = base?.depth === visibleStartDepth + rows.length - 1;
+    const next = direction > 0 ? !isLastRow && base?.children[0] : base?.parent;
+    shiftRef.current = { direction, anchorKey: (next || base)?.key ?? null };
     if (direction > 0) onShiftDown();
     else onShiftUp();
   };
@@ -617,7 +634,10 @@ export const FamilyScrollView = forwardRef<FamilyScrollViewHandle, FamilyScrollV
       const before = sheet.getBoundingClientRect();
       const current = before.width / width / fitScale;
       const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current * factor));
-      flushSync(() => setZoom(next));
+      flushSync(() => {
+        setZoom(next);
+        onZoomChange(next);
+      });
       const after = sheet.getBoundingClientRect();
       container.scrollLeft += after.left + (from.x - before.left) * (next / current) - to.x;
       container.scrollTop += after.top + (from.y - before.top) * (next / current) - to.y;
@@ -659,7 +679,11 @@ export const FamilyScrollView = forwardRef<FamilyScrollViewHandle, FamilyScrollV
       container.removeEventListener('touchend', handleTouchChange);
       container.removeEventListener('touchcancel', handleTouchChange);
     };
-  }, [width, fitScale]);
+  }, [width, fitScale, onZoomChange]);
+
+  useEffect(() => {
+    onZoomChange(1);
+  }, [onZoomChange]);
 
   useEffect(() => {
     ensureKaitiFont();

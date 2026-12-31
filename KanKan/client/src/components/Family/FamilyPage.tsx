@@ -383,6 +383,9 @@ export const FamilyPage: React.FC = () => {
   const generationViewRef = useRef<HTMLDivElement | null>(null);
   const scrollViewRef = useRef<FamilyScrollViewHandle>(null);
   const [scrollPickedKeys, setScrollPickedKeys] = useState<PickedKeys>({});
+  /** Zoom of the tree or scroll view, whichever is shown. */
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const handleZoomChange = useCallback((zoom: number) => setZoomPercent(Math.round(zoom * 100)), []);
   const didHydrateTreeStateRef = useRef(false);
   const initialRestorePendingRef = useRef(Boolean(persistedStateRef.current?.selectedTreeId));
   const restoreTreeSelectionRef = useRef(false);
@@ -1213,6 +1216,7 @@ export const FamilyPage: React.FC = () => {
                       setVisibleStartDepth(startDepth + 1);
                       if (pid) setTimeout(() => canvasRef.current?.centerOnPerson(pid), 80);
                     }}
+                    onZoomChange={handleZoomChange}
                   />
                 ) : (
                   <BoxAny sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
@@ -1246,6 +1250,7 @@ export const FamilyPage: React.FC = () => {
                 }}
                 onShiftUp={() => shiftScrollView(startDepth - 1, focusPersonId ?? selectedPerson?.id ?? null)}
                 onShiftDown={() => shiftScrollView(startDepth + 1, focusPersonId ?? selectedPerson?.id ?? null)}
+                onZoomChange={handleZoomChange}
               />
             ) : (
               <BoxAny sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -1447,6 +1452,19 @@ export const FamilyPage: React.FC = () => {
               }}
             >
               {t('family.notebook')}
+            </Button>
+          )}
+          {rootNode && (viewMode === 'tree' || viewMode === 'scroll') && (
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={zoomPercent === 100}
+              title={t('family.resetZoom')}
+              aria-label={`${zoomPercent}%, ${t('family.resetZoom')}`}
+              onClick={() => (viewMode === 'tree' ? canvasRef : scrollViewRef).current?.resetZoom(focusPersonId ?? selectedPerson?.id ?? null)}
+              sx={{ width: 56, minWidth: 0, px: 0, flexShrink: 0 }}
+            >
+              {zoomPercent}%
             </Button>
           )}
           {allNodes.length > 0 && (
