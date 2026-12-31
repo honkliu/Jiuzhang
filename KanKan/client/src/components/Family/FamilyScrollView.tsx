@@ -232,6 +232,25 @@ function layoutTree(
   };
 }
 
+/**
+ * Text from top to bottom, each Chinese character in its own square. In a vertical writing mode the browser places
+ * characters sideways by their font's baseline, which on iPhone moves a name whose characters come from different fonts.
+ */
+const StackedText: React.FC<{ text: string }> = ({ text }) => (
+  <>
+    {(text.match(/\p{Script=Han}|\P{Script=Han}+/gu) ?? []).map((part, i) => (
+      <span
+        key={i}
+        style={/\p{Script=Han}/u.test(part)
+          ? { display: 'block', width: '1em', height: '1em', textAlign: 'center' }
+          : { display: 'block', width: '1em', writingMode: 'vertical-rl' }}
+      >
+        {part}
+      </span>
+    ))}
+  </>
+);
+
 interface VerticalTextProps {
   text: string;
   size: number;
@@ -243,10 +262,9 @@ interface VerticalTextProps {
 const VerticalText: React.FC<VerticalTextProps> = ({ text, size, left, top, bottom }) => (
   <span style={{
     position: 'absolute', left, top, bottom,
-    width: size, fontSize: size, lineHeight: 1,
-    writingMode: 'vertical-rl', whiteSpace: 'nowrap',
+    width: size, fontSize: size, lineHeight: 1, whiteSpace: 'nowrap',
   }}>
-    {text}
+    <StackedText text={text} />
   </span>
 );
 
@@ -788,9 +806,9 @@ export const FamilyScrollView = forwardRef<FamilyScrollViewHandle, FamilyScrollV
                       display: 'flex', justifyContent: 'center',
                       fontSize: STRIP_FONT_SIZE * Math.min(1, scale * 1.2), fontWeight: 700, lineHeight: 1,
                     }}>
-                      <span style={{ writingMode: 'vertical-rl', whiteSpace: 'nowrap' }}>
-                        {generationLabel((tree?.rootGeneration ?? 1) + visibleStartDepth + index)}
-                      </span>
+                      <div>
+                        <StackedText text={generationLabel((tree?.rootGeneration ?? 1) + visibleStartDepth + index)} />
+                      </div>
                     </div>
                   </React.Fragment>
                 ))}
