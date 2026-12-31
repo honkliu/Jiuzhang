@@ -9,6 +9,9 @@ import {
 import {
   ExpandMore as ExpandMoreIcon,
   DeleteOutline as DeleteOutlineIcon,
+  Add as AddIcon,
+  SettingsOutlined as SettingsIcon,
+  MenuBookOutlined as NotebookIcon,
 } from '@mui/icons-material';
 import { AppHeader } from '@/components/Shared/AppHeader';
 import { ConfirmDialog } from '@/components/Shared/ConfirmDialog';
@@ -46,10 +49,13 @@ interface FamilyPagePersistedState {
 const MAX_VISIBLE_DEPTH = 4;
 /** The bottom bar's search box and view select are half as wide as its family select. All three are equally tall. */
 const FAMILY_SELECT_WIDTH = 160;
-/** On a phone the search box and view select just fit their text, and the family select takes the rest of the row. */
-const PHONE_FIELD_WIDTH = 56;
+/** On a phone the buttons are icons, the search box and view select just fit their text, and the family select takes the rest of the row. */
+const PHONE_BUTTON_WIDTH = 30;
+const PHONE_ZOOM_WIDTH = 34;
+const PHONE_FIELD_WIDTH = 46;
 const PHONE_FAMILY_MIN_WIDTH = 64;
-const PHONE_BUTTON_PADDING = '5px';
+const PHONE_FONT_SIZE = 12;
+const PHONE_ICON_SIZE = 18;
 const barFieldSx = (width: number) => ({ width, flexShrink: 0, '& .MuiOutlinedInput-root': { height: 32 } });
 const DEFAULT_VIEW_MODE: ViewMode = 'scroll';
 const FAMILY_PAGE_STATE_KEY = 'kankan.familyPageState';
@@ -1427,39 +1433,42 @@ export const FamilyPage: React.FC = () => {
               <Button
                 size="small"
                 variant="contained"
+                aria-label={t('ui.new')}
                 onClick={handleOpenCreateDialog}
                 sx={{
                   minWidth: 0,
-                  ...(isMobile ? { flexShrink: 0, px: PHONE_BUTTON_PADDING } : {}),
+                  ...(isMobile ? { flexShrink: 0, width: PHONE_BUTTON_WIDTH, px: 0 } : {}),
                 }}
               >
-                {t('ui.new')}
+                {isMobile ? <AddIcon sx={{ fontSize: PHONE_ICON_SIZE }} /> : t('ui.new')}
               </Button>
             )}
             {selectedTree && (
               <Button
                 size="small"
                 variant="outlined"
+                aria-label={t('ui.settings')}
                 onClick={handleOpenVisibilityDialog}
                 sx={{
                   minWidth: 0,
-                  ...(isMobile ? { flexShrink: 0, px: PHONE_BUTTON_PADDING } : {}),
+                  ...(isMobile ? { flexShrink: 0, width: PHONE_BUTTON_WIDTH, px: 0 } : {}),
                 }}
               >
-                {t('ui.settings')}
+                {isMobile ? <SettingsIcon sx={{ fontSize: PHONE_ICON_SIZE }} /> : t('ui.settings')}
               </Button>
             )}
             {selectedTree && (
               <Button
                 size="small"
                 variant="outlined"
+                aria-label={t('family.notebook')}
                 onClick={() => setNotebookDialogOpen(true)}
                 sx={{
                   minWidth: 0,
-                  ...(isMobile ? { flexShrink: 0, px: PHONE_BUTTON_PADDING } : {}),
+                  ...(isMobile ? { flexShrink: 0, width: PHONE_BUTTON_WIDTH, px: 0 } : {}),
                 }}
               >
-                {t('family.notebook')}
+                {isMobile ? <NotebookIcon sx={{ fontSize: PHONE_ICON_SIZE }} /> : t('family.notebook')}
               </Button>
             )}
             {rootNode && (viewMode === 'tree' || viewMode === 'scroll') && (
@@ -1470,7 +1479,7 @@ export const FamilyPage: React.FC = () => {
                 title={t('family.resetZoom')}
                 aria-label={`${zoomPercent}%, ${t('family.resetZoom')}`}
                 onClick={() => (viewMode === 'tree' ? canvasRef : scrollViewRef).current?.resetZoom(focusPersonId ?? selectedPerson?.id ?? null)}
-                sx={{ width: isMobile ? 44 : 56, minWidth: 0, px: 0, flexShrink: 0 }}
+                sx={{ width: isMobile ? PHONE_ZOOM_WIDTH : 56, minWidth: 0, px: 0, flexShrink: 0, ...(isMobile ? { fontSize: 11 } : {}) }}
               >
                 {zoomPercent}%
               </Button>
@@ -1553,12 +1562,12 @@ export const FamilyPage: React.FC = () => {
                     ...(isMobile ? { paddingLeft: '0 !important', paddingRight: '0 !important' } : {}),
                   },
                   '& .MuiInputBase-input': {
-                    fontSize: 14,
+                    fontSize: isMobile ? PHONE_FONT_SIZE : 14,
                     lineHeight: 1.35,
                     paddingTop: '0 !important',
                     paddingBottom: '0 !important',
-                    paddingLeft: '6px !important',
-                    paddingRight: '6px !important',
+                    paddingLeft: isMobile ? '4px !important' : '6px !important',
+                    paddingRight: isMobile ? '4px !important' : '6px !important',
                   },
                 }}
                 clearOnBlur
@@ -1576,15 +1585,15 @@ export const FamilyPage: React.FC = () => {
                 sx={{
                   minHeight: 32,
                   '& .MuiSelect-select': {
-                    fontSize: 14,
+                    fontSize: isMobile ? PHONE_FONT_SIZE : 14,
                     lineHeight: 1.35,
                     py: 0.35,
                     pl: 0.75,
-                    pr: isMobile ? '18px !important' : 2.25,
+                    pr: isMobile ? '14px !important' : 2.25,
                   },
                   '& .MuiSelect-icon': {
                     ...(isMobile ? { right: 0 } : {}),
-                    fontSize: '1.25rem',
+                    fontSize: isMobile ? '1rem' : '1.25rem',
                     color: 'text.primary',
                   },
                 }}
@@ -1621,15 +1630,15 @@ export const FamilyPage: React.FC = () => {
                 sx={{
                   minHeight: 32,
                   '& .MuiSelect-select': {
-                    fontSize: 14,
+                    fontSize: isMobile ? PHONE_FONT_SIZE : 14,
                     lineHeight: 1.35,
                     py: 0.35,
                     pl: 0.75,
-                    pr: isMobile ? '18px !important' : 2.5,
+                    pr: isMobile ? '14px !important' : 2.5,
                   },
                   '& .MuiSelect-icon': {
                     ...(isMobile ? { right: 0 } : {}),
-                    fontSize: '1.25rem',
+                    fontSize: isMobile ? '1rem' : '1.25rem',
                     color: 'text.primary',
                   },
                 }}
