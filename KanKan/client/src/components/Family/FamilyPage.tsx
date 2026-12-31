@@ -46,6 +46,10 @@ interface FamilyPagePersistedState {
 const MAX_VISIBLE_DEPTH = 4;
 /** The bottom bar's search box and view select are half as wide as its family select. All three are equally tall. */
 const FAMILY_SELECT_WIDTH = 160;
+/** On a phone the search box and view select just fit their text, and the family select takes the rest of the row. */
+const PHONE_FIELD_WIDTH = 56;
+const PHONE_FAMILY_MIN_WIDTH = 64;
+const PHONE_BUTTON_PADDING = '5px';
 const barFieldSx = (width: number) => ({ width, flexShrink: 0, '& .MuiOutlinedInput-root': { height: 32 } });
 const DEFAULT_VIEW_MODE: ViewMode = 'scroll';
 const FAMILY_PAGE_STATE_KEY = 'kankan.familyPageState';
@@ -1415,242 +1419,250 @@ export const FamilyPage: React.FC = () => {
             WebkitOverflowScrolling: 'touch',
           } : {}),
         }}>
-          {currentUser?.canEditFamilyTree && (
-            <Button
+          {/* Fills the phone's width. The summary comes after it, reached by scrolling. */}
+          <BoxAny sx={isMobile
+            ? { display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, minWidth: '100%' }
+            : { display: 'contents' }}>
+            {currentUser?.canEditFamilyTree && (
+              <Button
+                size="small"
+                variant="contained"
+                onClick={handleOpenCreateDialog}
+                sx={{
+                  minWidth: 0,
+                  ...(isMobile ? { flexShrink: 0, px: PHONE_BUTTON_PADDING } : {}),
+                }}
+              >
+                {t('ui.new')}
+              </Button>
+            )}
+            {selectedTree && (
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={handleOpenVisibilityDialog}
+                sx={{
+                  minWidth: 0,
+                  ...(isMobile ? { flexShrink: 0, px: PHONE_BUTTON_PADDING } : {}),
+                }}
+              >
+                {t('ui.settings')}
+              </Button>
+            )}
+            {selectedTree && (
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setNotebookDialogOpen(true)}
+                sx={{
+                  minWidth: 0,
+                  ...(isMobile ? { flexShrink: 0, px: PHONE_BUTTON_PADDING } : {}),
+                }}
+              >
+                {t('family.notebook')}
+              </Button>
+            )}
+            {rootNode && (viewMode === 'tree' || viewMode === 'scroll') && (
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={zoomPercent === 100}
+                title={t('family.resetZoom')}
+                aria-label={`${zoomPercent}%, ${t('family.resetZoom')}`}
+                onClick={() => (viewMode === 'tree' ? canvasRef : scrollViewRef).current?.resetZoom(focusPersonId ?? selectedPerson?.id ?? null)}
+                sx={{ width: isMobile ? 44 : 56, minWidth: 0, px: 0, flexShrink: 0 }}
+              >
+                {zoomPercent}%
+              </Button>
+            )}
+            {allNodes.length > 0 && (
+              <Autocomplete
+                size="small"
+                options={allNodes}
+                getOptionLabel={(n: FamilyNode) => `${n.name} ${t('family.generationNumber').replace('{generation}', String(n.generation))}`}
+                filterOptions={(opts, { inputValue }) =>
+                  inputValue.length > 0
+                    ? opts.filter(o =>
+                        o.name.includes(inputValue) ||
+                        (o.aliases ?? []).some(a => a.includes(inputValue))
+                      ).slice(0, 15)
+                    : []
+                }
+                onChange={handleSearchSelect}
+                forcePopupIcon={false}
+                disableClearable
+                slotProps={{ popper: { placement: 'bottom-start', style: { width: 'max-content', minWidth: FAMILY_SELECT_WIDTH } } }}
+                ListboxProps={{
+                  className: 'chat-window-scroll-hidden',
+                  style: {
+                    maxHeight: isMobile ? 162 : 198,
+                    overflowY: 'auto',
+                    paddingTop: 0,
+                    paddingBottom: 0,
+                  },
+                }}
+                PaperComponent={(paperProps) => (
+                  <Paper
+                    {...paperProps}
+                    sx={{
+                      backgroundColor: 'background.paper',
+                      backgroundImage: 'none',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      backdropFilter: 'none',
+                      opacity: 1,
+                      mt: 0.5,
+                      overflow: 'hidden',
+                      '& .MuiAutocomplete-noOptions': {
+                        display: 'none',
+                      },
+                    }}
+                  />
+                )}
+                renderOption={(props, option) => (
+                  <BoxAny
+                    component="li"
+                    {...props}
+                    sx={{
+                      fontSize: 14,
+                      lineHeight: 1.35,
+                      minHeight: 36,
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    {`${option.name} ${t('family.generationNumber').replace('{generation}', String(option.generation))}`}
+                  </BoxAny>
+                )}
+                renderInput={(params) => (
+                  // Not a TextField: the theme makes those taller than the selects beside it.
+                  <OutlinedInput
+                    {...params.InputProps}
+                    id={params.id}
+                    inputProps={params.inputProps}
+                    size="small"
+                    fullWidth
+                    placeholder={t('family.searchName')}
+                  />
+                )}
+                sx={{
+                  ...barFieldSx(isMobile ? PHONE_FIELD_WIDTH : FAMILY_SELECT_WIDTH / 2),
+                  '& .MuiAutocomplete-inputRoot': {
+                    paddingTop: '0 !important',
+                    paddingBottom: '0 !important',
+                    ...(isMobile ? { paddingLeft: '0 !important', paddingRight: '0 !important' } : {}),
+                  },
+                  '& .MuiInputBase-input': {
+                    fontSize: 14,
+                    lineHeight: 1.35,
+                    paddingTop: '0 !important',
+                    paddingBottom: '0 !important',
+                    paddingLeft: '6px !important',
+                    paddingRight: '6px !important',
+                  },
+                }}
+                clearOnBlur
+                blurOnSelect
+              />
+            )}
+            <FormControl
               size="small"
-              variant="contained"
-              onClick={handleOpenCreateDialog}
-              sx={{
-                minWidth: 0,
-                ...(isMobile ? { flexShrink: 0 } : {}),
-              }}
+              sx={barFieldSx(isMobile ? PHONE_FIELD_WIDTH : FAMILY_SELECT_WIDTH / 2)}
             >
-              {t('ui.new')}
-            </Button>
-          )}
-          {selectedTree && (
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={handleOpenVisibilityDialog}
-              sx={{
-                minWidth: 0,
-                ...(isMobile ? { flexShrink: 0 } : {}),
-              }}
-            >
-              {t('ui.settings')}
-            </Button>
-          )}
-          {selectedTree && (
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={() => setNotebookDialogOpen(true)}
-              sx={{
-                minWidth: 0,
-                ...(isMobile ? { flexShrink: 0 } : {}),
-              }}
-            >
-              {t('family.notebook')}
-            </Button>
-          )}
-          {rootNode && (viewMode === 'tree' || viewMode === 'scroll') && (
-            <Button
-              size="small"
-              variant="outlined"
-              disabled={zoomPercent === 100}
-              title={t('family.resetZoom')}
-              aria-label={`${zoomPercent}%, ${t('family.resetZoom')}`}
-              onClick={() => (viewMode === 'tree' ? canvasRef : scrollViewRef).current?.resetZoom(focusPersonId ?? selectedPerson?.id ?? null)}
-              sx={{ width: 56, minWidth: 0, px: 0, flexShrink: 0 }}
-            >
-              {zoomPercent}%
-            </Button>
-          )}
-          {allNodes.length > 0 && (
-            <Autocomplete
-              size="small"
-              options={allNodes}
-              getOptionLabel={(n: FamilyNode) => `${n.name} ${t('family.generationNumber').replace('{generation}', String(n.generation))}`}
-              filterOptions={(opts, { inputValue }) =>
-                inputValue.length > 0
-                  ? opts.filter(o =>
-                      o.name.includes(inputValue) ||
-                      (o.aliases ?? []).some(a => a.includes(inputValue))
-                    ).slice(0, 15)
-                  : []
-              }
-              onChange={handleSearchSelect}
-              forcePopupIcon={false}
-              disableClearable
-              slotProps={{ popper: { placement: 'bottom-start', style: { width: 'max-content', minWidth: FAMILY_SELECT_WIDTH } } }}
-              ListboxProps={{
-                className: 'chat-window-scroll-hidden',
-                style: {
-                  maxHeight: isMobile ? 162 : 198,
-                  overflowY: 'auto',
-                  paddingTop: 0,
-                  paddingBottom: 0,
-                },
-              }}
-              PaperComponent={(paperProps) => (
-                <Paper
-                  {...paperProps}
-                  sx={{
-                    backgroundColor: 'background.paper',
-                    backgroundImage: 'none',
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    backdropFilter: 'none',
-                    opacity: 1,
-                    mt: 0.5,
-                    overflow: 'hidden',
-                    '& .MuiAutocomplete-noOptions': {
-                      display: 'none',
+              <Select
+                IconComponent={ExpandMoreIcon}
+                value={viewMode}
+                onChange={(e) => setViewMode(e.target.value as ViewMode)}
+                sx={{
+                  minHeight: 32,
+                  '& .MuiSelect-select': {
+                    fontSize: 14,
+                    lineHeight: 1.35,
+                    py: 0.35,
+                    pl: 0.75,
+                    pr: isMobile ? '18px !important' : 2.25,
+                  },
+                  '& .MuiSelect-icon': {
+                    ...(isMobile ? { right: 0 } : {}),
+                    fontSize: '1.25rem',
+                    color: 'text.primary',
+                  },
+                }}
+                MenuProps={{
+                  disableScrollLock: true,
+                  PaperProps: {
+                    sx: {
+                      backgroundColor: 'background.paper',
+                      backgroundImage: 'none',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      backdropFilter: 'none',
+                      opacity: 1,
                     },
-                  }}
-                />
-              )}
-              renderOption={(props, option) => (
-                <BoxAny
-                  component="li"
-                  {...props}
-                  sx={{
-                    fontSize: 14,
-                    lineHeight: 1.35,
-                    minHeight: 36,
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                >
-                  {`${option.name} ${t('family.generationNumber').replace('{generation}', String(option.generation))}`}
-                </BoxAny>
-              )}
-              renderInput={(params) => (
-                // Not a TextField: the theme makes those taller than the selects beside it.
-                <OutlinedInput
-                  {...params.InputProps}
-                  id={params.id}
-                  inputProps={params.inputProps}
-                  size="small"
-                  fullWidth
-                  placeholder={t('family.searchName')}
-                />
-              )}
-              sx={{
-                ...barFieldSx(FAMILY_SELECT_WIDTH / 2),
-                '& .MuiAutocomplete-inputRoot': {
-                  paddingTop: '0 !important',
-                  paddingBottom: '0 !important',
-                },
-                '& .MuiInputBase-input': {
-                  fontSize: 14,
-                  lineHeight: 1.35,
-                  paddingTop: '0 !important',
-                  paddingBottom: '0 !important',
-                  paddingLeft: '6px !important',
-                  paddingRight: '6px !important',
-                },
-              }}
-              clearOnBlur
-              blurOnSelect
-            />
-          )}
-          <FormControl
-            size="small"
-            sx={barFieldSx(FAMILY_SELECT_WIDTH / 2)}
-          >
-            <Select
-              IconComponent={ExpandMoreIcon}
-              value={viewMode}
-              onChange={(e) => setViewMode(e.target.value as ViewMode)}
-              sx={{
-                minHeight: 32,
-                '& .MuiSelect-select': {
-                  fontSize: 14,
-                  lineHeight: 1.35,
-                  py: 0.35,
-                  pl: 0.75,
-                  pr: 2.25,
-                },
-                '& .MuiSelect-icon': {
-                  fontSize: '1.25rem',
-                  color: 'text.primary',
-                },
-              }}
-              MenuProps={{
-                disableScrollLock: true,
-                PaperProps: {
-                  sx: {
-                    backgroundColor: 'background.paper',
-                    backgroundImage: 'none',
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    backdropFilter: 'none',
-                    opacity: 1,
                   },
-                },
-              }}
-            >
-              <MenuItem value="tree" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.treeView')}</MenuItem>
-              <MenuItem value="scroll" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.scrollView')}</MenuItem>
-              <MenuItem value="list" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.listView')}</MenuItem>
-              <MenuItem value="generation" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.generation')}</MenuItem>
-            </Select>
-          </FormControl>
+                }}
+              >
+                <MenuItem value="tree" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.treeView')}</MenuItem>
+                <MenuItem value="scroll" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.scrollView')}</MenuItem>
+                <MenuItem value="list" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.listView')}</MenuItem>
+                <MenuItem value="generation" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.generation')}</MenuItem>
+              </Select>
+            </FormControl>
 
-          <FormControl
-            size="small"
-            sx={barFieldSx(FAMILY_SELECT_WIDTH)}
-            disabled={trees.length === 0 || deletingTree || Boolean(deleteTreeTarget)}
-          >
-            <Select
-              IconComponent={ExpandMoreIcon}
-              value={trees.some(tree => tree.id === selectedTreeId) ? selectedTreeId : ''}
-              onChange={e => setSelectedTreeId(e.target.value as string)}
-              sx={{
-                minHeight: 32,
-                '& .MuiSelect-select': {
-                  fontSize: 14,
-                  lineHeight: 1.35,
-                  py: 0.35,
-                  pl: 0.75,
-                  pr: 2.5,
-                },
-                '& .MuiSelect-icon': {
-                  fontSize: '1.25rem',
-                  color: 'text.primary',
-                },
-              }}
-              MenuProps={{
-                disableScrollLock: true,
-                PaperProps: {
-                  sx: {
-                    backgroundColor: 'background.paper',
-                    backgroundImage: 'none',
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    backdropFilter: 'none',
-                    opacity: 1,
-                  },
-                },
-              }}
+            <FormControl
+              size="small"
+              sx={isMobile ? { ...barFieldSx(PHONE_FAMILY_MIN_WIDTH), flexGrow: 1 } : barFieldSx(FAMILY_SELECT_WIDTH)}
+              disabled={trees.length === 0 || deletingTree || Boolean(deleteTreeTarget)}
             >
-              {trees.map(t => (
-                <MenuItem
-                  key={t.id}
-                  value={t.id}
-                  sx={{
+              <Select
+                IconComponent={ExpandMoreIcon}
+                value={trees.some(tree => tree.id === selectedTreeId) ? selectedTreeId : ''}
+                onChange={e => setSelectedTreeId(e.target.value as string)}
+                sx={{
+                  minHeight: 32,
+                  '& .MuiSelect-select': {
                     fontSize: 14,
                     lineHeight: 1.35,
-                    minHeight: 36,
-                  }}
-                >
-                  {t.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+                    py: 0.35,
+                    pl: 0.75,
+                    pr: isMobile ? '18px !important' : 2.5,
+                  },
+                  '& .MuiSelect-icon': {
+                    ...(isMobile ? { right: 0 } : {}),
+                    fontSize: '1.25rem',
+                    color: 'text.primary',
+                  },
+                }}
+                MenuProps={{
+                  disableScrollLock: true,
+                  PaperProps: {
+                    sx: {
+                      backgroundColor: 'background.paper',
+                      backgroundImage: 'none',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      backdropFilter: 'none',
+                      opacity: 1,
+                    },
+                  },
+                }}
+              >
+                {trees.map(t => (
+                  <MenuItem
+                    key={t.id}
+                    value={t.id}
+                    sx={{
+                      fontSize: 14,
+                      lineHeight: 1.35,
+                      minHeight: 36,
+                    }}
+                  >
+                    {t.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </BoxAny>
 
           {selectedTree && (
             <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5, whiteSpace: 'nowrap', flexShrink: 0, fontSize: 10 }}>
