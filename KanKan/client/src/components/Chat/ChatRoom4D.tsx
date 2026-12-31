@@ -14,6 +14,7 @@ import { imageGenerationService } from '@/services/imageGeneration.service';
 import { signalRService } from '@/services/signalr.service';
 import type { Message } from '@/services/chat.service';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { KAITI_FONT, ensureKaitiFont } from '@/utils/kaitiFont';
 
 // Work around TS2590 ("union type too complex") from MUI Box typings in some TS versions.
 const BoxAny = Box as any;
@@ -77,9 +78,6 @@ const BUBBLE_OUTLINES: Record<BubbleShape, string[]> = {
   // SVG paths: sharp spikes, small spikes and a wavy edge.
   drawn: [spikyPath(16, 0.17), spikyPath(14, 0.09), wavyPath(11, 0.12)],
 };
-const FONT_LINK_ID = 'kankan-lxgw-wenkai-font';
-const FONT_CSS_URL = 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css';
-const COMIC_FONT = "'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', cursive";
 /** Graphite tone and weight matched to the generated pencil portraits. */
 const INK = '#34343a';
 const INK_STROKE = 1.75;
@@ -667,15 +665,6 @@ const readJson = <T,>(key: string): Record<string, T> => {
   }
 };
 
-const ensureComicFont = () => {
-  if (typeof document === 'undefined' || document.getElementById(FONT_LINK_ID)) return;
-  const link = document.createElement('link');
-  link.id = FONT_LINK_ID;
-  link.rel = 'stylesheet';
-  link.href = FONT_CSS_URL;
-  document.head.appendChild(link);
-};
-
 /**
  * Tail pointing at the speaker, on the speaker's side of the bubble. In the portrait layout B's bubble
  * sits above B (tail down) and A's sits below A (tail up); in a pair shot it depends on the row.
@@ -884,7 +873,7 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ turn, isMobile, mediaMaxPx,
           border: `${INK_STROKE}px ${drafting ? 'dashed' : 'solid'} ${INK}`,
         },
         opacity: drafting ? 0.85 : 1,
-        fontFamily: COMIC_FONT,
+        fontFamily: KAITI_FONT,
         fontSize: bubbleTextSize(textWidth),
         lineHeight: 1.5,
         letterSpacing: '0.03em',
@@ -1167,7 +1156,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
   );
 
   useEffect(() => {
-    ensureComicFont();
+    ensureKaitiFont();
   }, []);
 
   useEffect(() => {
@@ -1788,7 +1777,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             left: 0,
             right: 0,
             textAlign: 'center',
-            fontFamily: COMIC_FONT,
+            fontFamily: KAITI_FONT,
             fontSize: '1.2rem',
             color: 'rgba(43, 43, 43, 0.6)',
           }}
@@ -1809,7 +1798,7 @@ export const ChatRoom4D: React.FC<ChatRoom4DProps> = ({
             bgcolor: 'rgba(255,255,255,0.95)',
             border: `1.5px solid ${INK}`,
             borderRadius: '14px',
-            fontFamily: COMIC_FONT,
+            fontFamily: KAITI_FONT,
             fontSize: '0.95rem',
             whiteSpace: 'nowrap',
             animation: `${fadeIn} 0.2s ease-out`,

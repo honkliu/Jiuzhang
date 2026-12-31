@@ -1,35 +1,53 @@
 import {
-  useRef, useEffect, useImperativeHandle, forwardRef, useCallback, useState,
+  useRef, useEffect, useLayoutEffect, useImperativeHandle, forwardRef, useCallback, useMemo, useState,
 } from 'react';
 import * as d3 from 'd3';
 import type { FamilyNode, FamilyTreeDto } from '@/services/family.service';
 
 // ─── Layout constants (Right.md §2) ───
-const NODE_GAP = 55;
+const NODE_GAP = 26;
+/** Extra space after a group of siblings, so that families read as groups. */
+const FAMILY_GAP = 14;
 const STUB_LEN = 20;
-const NODE_HEIGHT_SCALE = 1.10;
-const TYPICAL_BOX_H = Math.round(78 * NODE_HEIGHT_SCALE);
-const NODE_BOX_W = 42;
-const LEVEL_HEIGHT = Math.round((STUB_LEN + TYPICAL_BOX_H + STUB_LEN + 32) * 1.1);
 const BOX_Y_OFFSET = 0;
+const NAME_SIZE = 18;
+const SPOUSE_SIZE = 13;
+const TAG_SIZE = 11;
+/** Width of a spouse's name, or of the lineage tag, beside the person's name. */
+const SIDE_COLUMN = 17;
+const BOX_PADDING_Y = 12;
+const BOX_RADIUS = 6;
+/** Space from the middle of a name to the side of its box. */
+const NAME_SIDE = 17;
+/** Smallest space between two generations' boxes, for the links and the expand arrow. */
+const MIN_LEVEL_GAP = 56;
+/** Space above and below the generations, for the strip's arrows. */
+const ARROW_MARGIN = 24;
 const GEN_STRIP_W = 34;
 const NODE_STEP_MS = 10;
 const CLEAR_SUPPRESS_MS = 1500;
 const NODE_BORDER_WIDTH = 1;
-const GENERATION_STRIP_COLORS = ['#e8f3ee', '#f5eddf', '#e9eef7', '#f5e9ec'];
+const LINK_WIDTH = 1;
+const FONT = '"Noto Sans SC", "PingFang SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif';
 
 // ─── Colors (Right.md §13) ───
 const C = {
-  link: '#b8c4ce',
+  link: '#94a3b8',
   highlight: 'rgb(42,175,71)',
-  nodeBackground: '#fff',
-  nodeBorder: '#526879',
+  male: { fill: '#f3f8ff', border: '#a9c8ee' },
+  female: { fill: '#fff5f9', border: '#efb6cf' },
   nameText: '#1e293b',
   spouseText: '#64748b',
-  stub: '#94a3b8',
-  maleGender: '#60a5fa',
-  femaleGender: '#f472b6',
+  stub: '#64748b',
+  tag: '#b45309',
+  strip: '#f8fafc',
+  stripBand: '#eef2f6',
+  band: 'rgba(100,116,139,0.05)',
 };
+
+function genderColors(node: FamilyNode) {
+  return node.gender === 'female' ? C.female : C.male;
+}
 
 function canonicalIdFromNode(node: Pick<FamilyNode, 'id' | 'canonicalPersonId'>): string {
   return node.canonicalPersonId ?? node.id.split('@@')[0] ?? node.id;
@@ -85,7 +103,6 @@ interface Props {
   canShiftUp: boolean;
   canShiftDown: boolean;
   onNodeClick: (node: FamilyNode) => void;
-  onNodeRightClick: (node: FamilyNode, x: number, y: number) => void;
   onExpandDepth: (personId: string) => void;
   onClearSelection: () => void;
   onShiftUp: () => void;
@@ -150,7 +167,7 @@ function buildVisibleTree(
       absDepth: absD,
       children: childNodes,
       _x: 0,
-      _y: relativeDepth * LEVEL_HEIGHT,
+      _y: 0,
       hasHiddenChildren: hasHidden,
       parentId: parentRel,
       totalSiblingsInData: 1,
@@ -232,25 +249,31 @@ function findParent(root: FamilyNode, childId: string): FamilyNode | null {
 }
 
 /** Layout subtree (Right.md §3.2): bottom-up, parent aligns with rightmost child */
-function layoutSubtree(node: LayoutNode, leftEdge: number): number {
+function layoutSubtree(node: LayoutNode, leftEdge: number, levelH: number): number {
+  node._y = node.depth * levelH;
+  const { left, right } = boxSides(node.data);
   if (node.children.length === 0) {
-    node._x = leftEdge;
-    node._y = node.depth * LEVEL_HEIGHT;
-    return NODE_GAP;
+    node._x = leftEdge + left;
+    return left + right + NODE_GAP;
   }
 
   let cursor = leftEdge;
   for (const child of node.children) {
-    const w = layoutSubtree(child, cursor);
-    cursor += w;
+    cursor += layoutSubtree(child, cursor, levelH);
   }
 
   // Parent aligns with rightmost (eldest) child
   const rightmostChild = node.children[node.children.length - 1];
   node._x = rightmostChild._x;
-  node._y = node.depth * LEVEL_HEIGHT;
 
-  return cursor - leftEdge;
+  // Several spouses can make the parent's box reach further left than all of its children.
+  const overflow = leftEdge - (node._x - left);
+  if (overflow > 0) {
+    for (const n of flattenLayout([node])) n._x += overflow;
+    cursor += overflow;
+  }
+
+  return cursor - leftEdge + (node.children.length > 1 ? FAMILY_GAP : 0);
 }
 
 /** Flatten all layout nodes */
@@ -274,20 +297,57 @@ function alignRight(allNodes: LayoutNode[], fullMaxX: number) {
   }
 }
 
-function getNameColumnXPositions(node: FamilyNode) {
-  const columnCount = 1 + node.spouses.length;
-  if (columnCount === 1) {
-    return [0];
-  }
-
-  const gap = 20;
-  const start = -((columnCount - 1) * gap) / 2;
-  return Array.from({ length: columnCount }, (_, index) => start + index * gap);
+function lineageTagText(node: FamilyNode): string {
+  const rel = node.parentRels.find(item => item.displayTag?.trim() || item.lineageType?.trim());
+  const rawTag = rel?.displayTag?.trim()
+    || (rel?.lineageType === 'adoptive' ? '继子' : rel?.lineageType === 'biological' ? '出继' : '');
+  return rawTag.split('·')[0]?.trim() ?? '';
 }
 
-/** Compute box dimensions for a person */
-function boxDims(_node: FamilyNode): { w: number; h: number } {
-  return { w: NODE_BOX_W, h: TYPICAL_BOX_H };
+/** How far a box reaches from the middle of the person's name. Spouses stand to the left, as in a printed genealogy. */
+function boxSides(node: FamilyNode): { left: number; right: number } {
+  const columns = node.spouses.length + (lineageTagText(node) ? 1 : 0);
+  return { left: columns > 0 ? NAME_SIZE / 2 + columns * SIDE_COLUMN + 6 : NAME_SIDE, right: NAME_SIDE };
+}
+
+/** Distance between the characters of a vertical name. Two characters stand further apart, closer to the length of three. */
+function characterStep(length: number, size: number): number {
+  return size * (length === 2 ? 1.6 : 1.15);
+}
+
+function verticalTextHeight(value: string, size: number): number {
+  const length = [...value].length;
+  return length > 0 ? size + (length - 1) * characterStep(length, size) : 0;
+}
+
+interface Geometry {
+  /** Every box is as tall as the tree's longest name needs. */
+  boxH: number;
+  levelH: number;
+  /** Scale at which the generations fit the frame. Below 1 only when the frame is too short for them. */
+  fitK: number;
+  topY: number;
+}
+
+/** The generations share the frame's height equally. */
+function computeGeometry(root: FamilyNode, maxVisible: number, frameHeight: number): Geometry {
+  let textH = 0;
+  function measure(node: FamilyNode) {
+    textH = Math.max(
+      textH,
+      verticalTextHeight(node.name, NAME_SIZE),
+      verticalTextHeight(lineageTagText(node), TAG_SIZE),
+      ...node.spouses.map(spouse => verticalTextHeight(spouse.name, SPOUSE_SIZE)),
+    );
+    node.children.forEach(measure);
+  }
+  measure(root);
+
+  const boxH = Math.ceil(textH + BOX_PADDING_Y * 2);
+  const minHeight = ARROW_MARGIN * 2 + maxVisible * (boxH + MIN_LEVEL_GAP);
+  const fitK = Math.min(1, frameHeight / minHeight);
+  const levelH = (frameHeight / fitK - ARROW_MARGIN * 2) / maxVisible;
+  return { boxH, levelH, fitK, topY: (ARROW_MARGIN + (levelH - boxH) / 2) * fitK };
 }
 
 /** Build link path: vertical from parent bottom → horizontal → vertical to child top (Right.md §12.2) */
@@ -307,7 +367,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
   const {
     root, tree, visibleStartDepth, maxVisibleDepth,
     canShiftUp, canShiftDown,
-    onNodeClick, onNodeRightClick, onExpandDepth,
+    onNodeClick, onExpandDepth,
     onClearSelection, onShiftUp, onShiftDown,
   } = props;
 
@@ -331,13 +391,41 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
   const triggerHighlight = useCallback(() => setHighlightVersion(v => v + 1), []);
   // Rendering indicator
   const [rendering, setRendering] = useState(false);
-  const rightmostVisibleRef = useRef<{ L0?: { id: string; name: string; depth: number }; L1?: { id: string; name: string; depth: number }; L2?: { id: string; name: string; depth: number } }>({});
+  /** The rightmost person in view in the deepest generation that has anyone in view. */
+  const rightmostVisibleRef = useRef<{ id: string; depth: number } | null>(null);
+  const [frameHeight, setFrameHeight] = useState(0);
+  const geometry = useMemo(
+    () => (frameHeight > 0 ? computeGeometry(root, maxVisibleDepth, frameHeight) : null),
+    [root, maxVisibleDepth, frameHeight],
+  );
+  const geometryRef = useRef<Geometry>({ boxH: 0, levelH: 0, fitK: 1, topY: 0 });
+  const drawnGeometryRef = useRef<Geometry | null>(null);
+  const drawnTreeRef = useRef<{ root: FamilyNode; startDepth: number } | null>(null);
+  if (geometry) geometryRef.current = geometry;
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let retry = 0;
+    const measure = () => {
+      window.clearTimeout(retry);
+      // The running animation has its positions already computed.
+      if (animatingRef.current) retry = window.setTimeout(measure, 100);
+      else setFrameHeight(container.clientHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(retry);
+    };
+  }, []);
+
   const onClearSelectionRef = useRef(onClearSelection);
   onClearSelectionRef.current = onClearSelection;
   const onNodeClickRef = useRef(onNodeClick);
   onNodeClickRef.current = onNodeClick;
-  const onNodeRightClickRef = useRef(onNodeRightClick);
-  onNodeRightClickRef.current = onNodeRightClick;
   // Keep latest values accessible from closures
   const visibleStartDepthRef = useRef(visibleStartDepth);
   visibleStartDepthRef.current = visibleStartDepth;
@@ -357,33 +445,23 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
 
     const viewW = svg.clientWidth - GEN_STRIP_W;
     const viewH = svg.clientHeight;
-    const bestByDepth: Record<number, { id: string; name: string; screenX: number } | null> = {
-      0: null,
-      1: null,
-      2: null,
-    };
+    let best: { id: string; depth: number; right: number } | null = null;
 
     for (const node of nodes) {
-      if (node.depth > 2) continue;
-      const dims = boxDims(node.data);
-      const left = (node._x - dims.w / 2) * t.k + t.x;
-      const right = (node._x + dims.w / 2) * t.k + t.x;
+      const sides = boxSides(node.data);
+      const left = (node._x - sides.left) * t.k + t.x;
+      const right = (node._x + sides.right) * t.k + t.x;
       const top = (node._y + BOX_Y_OFFSET) * t.k + t.y;
-      const bottom = (node._y + BOX_Y_OFFSET + dims.h) * t.k + t.y;
+      const bottom = (node._y + BOX_Y_OFFSET + geometryRef.current.boxH) * t.k + t.y;
       const visible = right >= 0 && left <= viewW && bottom >= 0 && top <= viewH;
       if (!visible) continue;
 
-      const current = bestByDepth[node.depth];
-      if (!current || right > current.screenX) {
-        bestByDepth[node.depth] = { id: node.id, name: node.data.name, screenX: right };
+      if (!best || node.depth > best.depth || (node.depth === best.depth && right > best.right)) {
+        best = { id: node.id, depth: node.depth, right };
       }
     }
 
-    rightmostVisibleRef.current = {
-      L0: bestByDepth[0] ? { id: bestByDepth[0].id, name: bestByDepth[0].name, depth: 0 } : undefined,
-      L1: bestByDepth[1] ? { id: bestByDepth[1].id, name: bestByDepth[1].name, depth: 1 } : undefined,
-      L2: bestByDepth[2] ? { id: bestByDepth[2].id, name: bestByDepth[2].name, depth: 2 } : undefined,
-    };
+    rightmostVisibleRef.current = best;
   }, [root]);
 
   // ─── Imperative handle (Right.md §11.3) ───
@@ -436,7 +514,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
     // Layout each top-level subtree. Children are ordered left-to-right (youngest left, eldest right).
     let cursor = 0;
     for (const tn of topNodes) {
-      const w = layoutSubtree(tn, cursor);
+      const w = layoutSubtree(tn, cursor, geometryRef.current.levelH);
       cursor += w;
     }
     const allFlat = flattenLayout(topNodes);
@@ -509,13 +587,13 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       const highlighted = active && hSet.has(id);
       g.interrupt().style('opacity', 1);
       g.select('.node-border').interrupt()
-        .attr('stroke', highlighted ? C.highlight : C.nodeBorder)
+        .attr('stroke', highlighted ? C.highlight : g.attr('data-border'))
         .attr('stroke-width', highlighted ? 2 : NODE_BORDER_WIDTH);
       g.select('.name-text').interrupt()
         .attr('fill', highlighted ? C.highlight : C.nameText)
         .attr('font-weight', highlighted ? 700 : 500);
       g.select('.lineage-tag').interrupt()
-        .attr('fill', highlighted ? C.highlight : C.stub)
+        .attr('fill', highlighted ? C.highlight : C.tag)
         .attr('font-weight', highlighted ? 600 : 400);
     });
 
@@ -526,8 +604,10 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       const highlighted = active && hSet.has(srcId) && hSet.has(tgtId);
       path.interrupt()
         .attr('stroke', highlighted ? C.highlight : C.link)
-        .attr('stroke-width', highlighted ? 2 : 1.2)
+        .attr('stroke-width', highlighted ? 2 : LINK_WIDTH)
         .style('opacity', 1);
+      // Siblings share part of their line, so the highlighted one has to be on top.
+      if (highlighted) path.raise();
     });
   }, []);
 
@@ -546,15 +626,19 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
     const stripX = svgW - GEN_STRIP_W;
     stripG.attr('transform', `translate(${stripX}, 0)`);
 
+    const { boxH, levelH } = geometryRef.current;
+    const bandG = d3.select(svg).select<SVGGElement>('.band-group');
+    bandG.selectAll('*').remove();
+
     const rowTopByIndex = (i: number) => {
-      const parentBottom = (i - 1) * LEVEL_HEIGHT + BOX_Y_OFFSET + TYPICAL_BOX_H;
-      const childTop = i * LEVEL_HEIGHT + BOX_Y_OFFSET;
+      const parentBottom = (i - 1) * levelH + BOX_Y_OFFSET + boxH;
+      const childTop = i * levelH + BOX_Y_OFFSET;
       return (parentBottom + childTop) / 2;
     };
 
     for (let i = 0; i < depthCount; i++) {
       const genZoneTop = rowTopByIndex(i);
-      const genZoneBottom = genZoneTop + LEVEL_HEIGHT;
+      const genZoneBottom = genZoneTop + levelH;
       const screenTop = genZoneTop * transform.k + transform.y;
       const screenH = (genZoneBottom - genZoneTop) * transform.k;
       const genNum = startDepth + i + rootGen;
@@ -562,14 +646,13 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       stripG.append('rect')
         .attr('x', 0).attr('y', screenTop)
         .attr('width', GEN_STRIP_W).attr('height', screenH)
-        .attr('fill', GENERATION_STRIP_COLORS[(genNum - 1) % GENERATION_STRIP_COLORS.length]);
+        .attr('fill', genNum % 2 === 0 ? C.stripBand : C.strip);
 
-      if (i > 0) {
-        stripG.append('line')
-          .attr('x1', 0).attr('y1', screenTop)
-          .attr('x2', GEN_STRIP_W).attr('y2', screenTop)
-          .attr('stroke', '#c0c8d0')
-          .attr('stroke-width', 0.5);
+      if (genNum % 2 === 0) {
+        bandG.append('rect')
+          .attr('x', 0).attr('y', screenTop)
+          .attr('width', stripX).attr('height', screenH)
+          .attr('fill', C.band);
       }
 
       // Label
@@ -579,8 +662,9 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
         .attr('y', screenTop + screenH / 2)
         .attr('text-anchor', 'middle')
         .attr('dominant-baseline', 'central')
-        .attr('font-size', 11)
-        .attr('fill', C.nameText)
+        .attr('font-size', 13)
+        .attr('font-family', FONT)
+        .attr('fill', C.stub)
         .style('writing-mode', 'vertical-rl');
       textG.text(label);
     }
@@ -604,7 +688,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
 
     // ▼ button
     if (canShiftDownRef.current) {
-      const botZoneBottom = rowTopByIndex(depthCount - 1) + LEVEL_HEIGHT;
+      const botZoneBottom = rowTopByIndex(depthCount - 1) + levelH;
       const screenBot = botZoneBottom * transform.k + transform.y;
       stripG.append('text')
         .attr('x', GEN_STRIP_W / 2)
@@ -636,11 +720,10 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       if (pId) {
         const parent = allFlat.find(n => n.id === pId);
         if (parent) {
-          const { h: pH } = boxDims(parent.data);
           linkData.push({
             srcId: pId,
             tgtId: node.id,
-            d: linkPath(parent._x, parent._y, pH, node._x, node._y),
+            d: linkPath(parent._x, parent._y, geometryRef.current.boxH, node._x, node._y),
           });
         }
       }
@@ -656,7 +739,8 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       .attr('class', 'link')
       .attr('fill', 'none')
       .attr('stroke', C.link)
-      .attr('stroke-width', 1.2)
+      .attr('stroke-width', LINK_WIDTH)
+      .attr('vector-effect', 'non-scaling-stroke')
       .attr('shape-rendering', 'crispEdges')
       .attr('data-source', d => d.srcId)
       .attr('data-target', d => d.tgtId)
@@ -711,11 +795,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
         applyHighlight(hSet);
         onNodeClickRef.current(d.data);
       })
-      .on('contextmenu', function (event, d) {
-        event.preventDefault();
-        event.stopPropagation();
-        onNodeRightClickRef.current(d.data, event.clientX, event.clientY);
-      })
+      .on('contextmenu', event => event.preventDefault())
       .on('mouseenter', function () {
         const g = d3.select(this);
         g.select('.node-border')
@@ -739,6 +819,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
   // ─── Build stub link data for L0 nodes (same format as regular links) ───
   function buildStubLinkData(allFlat: LayoutNode[]): { srcId: string; tgtId: string; d: string }[] {
     if (visibleStartDepthRef.current <= 0) return [];
+    const { boxH, levelH } = geometryRef.current;
     const result: { srcId: string; tgtId: string; d: string }[] = [];
     const topRow = allFlat.filter(n => n.depth === 0);
 
@@ -752,12 +833,10 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
 
     for (const [parentId, group] of parentGroupsMap) {
       if (parentId === '__none__') continue;
-      const parentNode = parentId === '__none__' ? null : findParent(root, group[0].id);
-      const parentH = parentNode ? boxDims(parentNode).h : TYPICAL_BOX_H;
       // Eldest (rightmost) sibling — parent junction is at eldest's x
       const eldest = group[group.length - 1];
-      const parentRowY = eldest._y - LEVEL_HEIGHT;
-      const parentBottom = parentRowY + BOX_Y_OFFSET + parentH;
+      const parentRowY = eldest._y - levelH;
+      const parentBottom = parentRowY + BOX_Y_OFFSET + boxH;
       const childTop = eldest._y + BOX_Y_OFFSET;
       const siblingY = (parentBottom + childTop) / 2;
       const junctionY = siblingY;
@@ -779,10 +858,8 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
     for (const [, group] of parentGroupsMap) {
       if (group.length >= 1 && group[0].totalSiblingsInData > group.length) {
         const eldest = group[group.length - 1];
-        const parentNode = findParent(root, group[0].id);
-        const parentH = parentNode ? boxDims(parentNode).h : TYPICAL_BOX_H;
-        const parentRowY = eldest._y - LEVEL_HEIGHT;
-        const parentBottom = parentRowY + BOX_Y_OFFSET + parentH;
+        const parentRowY = eldest._y - levelH;
+        const parentBottom = parentRowY + BOX_Y_OFFSET + boxH;
         const childTop = eldest._y + BOX_Y_OFFSET;
         const siblingY = (parentBottom + childTop) / 2;
         const leftmost = group[0];
@@ -799,91 +876,53 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
 
   // ─── Append node visual content (Right.md §12.1) ───
   function appendNodeContent(g: d3.Selection<SVGGElement, any, any, any>, d: LayoutNode) {
-    const { w, h } = boxDims(d.data);
-    const nameColumns = getNameColumnXPositions(d.data);
-    const primaryNameX = nameColumns[0] ?? 0;
-    const lineageTag = (() => {
-      const rel = d.data.parentRels.find(item => item.displayTag?.trim() || item.lineageType?.trim());
-      const rawTag = rel?.displayTag?.trim()
-        || (rel?.lineageType === 'adoptive' ? '继子' : rel?.lineageType === 'biological' ? '出继' : '');
-      return rawTag.split('·')[0]?.trim() ?? '';
-    })();
+    const { left, right } = boxSides(d.data);
+    const h = geometryRef.current.boxH;
+    const lineageTag = lineageTagText(d.data);
+    const colors = genderColors(d.data);
 
-    // Box
+    g.attr('data-border', colors.border);
     g.append('rect')
       .attr('class', 'node-border')
-      .attr('x', -w / 2).attr('y', BOX_Y_OFFSET)
-      .attr('width', w).attr('height', h)
-      .attr('rx', 0).attr('ry', 0)
-      .attr('fill', C.nodeBackground)
-      .attr('stroke', C.nodeBorder)
+      .attr('x', -left).attr('y', BOX_Y_OFFSET)
+      .attr('width', left + right).attr('height', h)
+      .attr('rx', BOX_RADIUS)
+      .attr('fill', colors.fill)
+      .attr('stroke', colors.border)
       .attr('stroke-width', NODE_BORDER_WIDTH)
-      .attr('shape-rendering', 'crispEdges');
+      .attr('vector-effect', 'non-scaling-stroke');
 
-    // Gender dot
-    g.append('circle')
-      .attr('cx', -(w / 2) + 5)
-      .attr('cy', BOX_Y_OFFSET + 6)
-      .attr('r', 3)
-      .attr('fill', d.data.gender === 'female' ? C.femaleGender : C.maleGender);
-
-    // Death marker
-    if (d.data.isAlive === false) {
-      g.append('text')
-        .attr('x', (w / 2) - 5)
-        .attr('y', BOX_Y_OFFSET + 9)
+    const appendVerticalText = (value: string, x: number, size: number) => {
+      const characters = [...value];
+      const top = BOX_Y_OFFSET + (h - verticalTextHeight(value, size)) / 2;
+      const text = g.append('text')
         .attr('text-anchor', 'middle')
-        .attr('font-size', 8)
-        .attr('fill', C.stub)
-        .text('†');
-    }
+        .attr('font-size', size)
+        .attr('font-family', FONT);
+      characters.forEach((ch, index) => {
+        text.append('tspan')
+          .attr('x', x)
+          .attr('y', top + size * 0.88 + index * characterStep(characters.length, size))
+          .text(ch);
+      });
+      return text;
+    };
+    const columnX = (index: number) => -(NAME_SIZE / 2 + (index + 0.5) * SIDE_COLUMN);
 
-    // Primary name (vertical)
-    const nameText = g.append('text')
+    appendVerticalText(d.data.name, 0, NAME_SIZE)
       .attr('class', 'name-text')
-      .attr('x', primaryNameX)
-      .attr('y', BOX_Y_OFFSET + 12)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', 14)
-      .attr('font-family', '"Noto Sans SC", "PingFang SC", "Source Han Sans SC", sans-serif')
       .attr('fill', C.nameText)
       .attr('font-weight', 500);
-    for (const ch of d.data.name) {
-      nameText.append('tspan')
-        .attr('class', 'name-char')
-        .attr('x', primaryNameX)
-        .attr('dy', '1.25em')
-        .text(ch);
-    }
 
-    // Spouse names (vertical)
     d.data.spouses.forEach((spouse, index) => {
-      const spouseNameX = nameColumns[index + 1] ?? primaryNameX;
-      const spouseText = g.append('text')
-        .attr('x', spouseNameX)
-        .attr('y', BOX_Y_OFFSET + 12)
-        .attr('text-anchor', 'middle')
-        .attr('font-size', 12)
-        .attr('font-family', '"Noto Sans SC", "PingFang SC", "Source Han Sans SC", sans-serif')
+      appendVerticalText(spouse.name, columnX(index), SPOUSE_SIZE)
         .attr('fill', C.spouseText);
-      for (const ch of spouse.name) {
-        spouseText.append('tspan')
-          .attr('x', spouseNameX)
-          .attr('dy', '1.25em')
-          .text(ch);
-      }
     });
 
     if (lineageTag) {
-      g.append('text')
+      appendVerticalText(lineageTag, columnX(d.data.spouses.length), TAG_SIZE)
         .attr('class', 'lineage-tag')
-        .attr('x', 0)
-        .attr('y', BOX_Y_OFFSET + h - 6)
-        .attr('text-anchor', 'middle')
-        .attr('font-size', 9)
-        .attr('font-family', '"Noto Sans SC", "PingFang SC", "Source Han Sans SC", sans-serif')
-        .attr('fill', C.stub)
-        .text(lineageTag);
+        .attr('fill', C.tag);
     }
 
     // Expand stub
@@ -893,13 +932,12 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
   }
 
   function appendExpandStub(g: d3.Selection<SVGGElement, any, any, any>, d: LayoutNode) {
-    const { h } = boxDims(d.data);
-    const boxBottom = BOX_Y_OFFSET + h;
+    const boxBottom = BOX_Y_OFFSET + geometryRef.current.boxH;
     g.append('line')
       .attr('class', 'expand-stub')
       .attr('x1', 0).attr('y1', boxBottom)
       .attr('x2', 0).attr('y2', boxBottom + STUB_LEN)
-      .attr('stroke', C.stub).attr('stroke-width', 1);
+      .attr('stroke', C.link).attr('stroke-width', LINK_WIDTH);
     g.append('text')
       .attr('class', 'expand-stub')
       .attr('x', 0).attr('y', boxBottom + STUB_LEN + 10)
@@ -956,7 +994,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       const partialTop = pruneToRevealed(topNodes, revealedIds);
       let cursor = 0;
       for (const tn of partialTop) {
-        cursor += layoutSubtree(tn, cursor);
+        cursor += layoutSubtree(tn, cursor, geometryRef.current.levelH);
       }
       const partialFlat = flattenLayout(partialTop);
       alignRight(partialFlat, fullMaxX);
@@ -988,7 +1026,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       const basePartial = pruneToRevealed(topNodes, baseRevealIds);
       let cursor = 0;
       for (const tn of basePartial) {
-        cursor += layoutSubtree(tn, cursor);
+        cursor += layoutSubtree(tn, cursor, geometryRef.current.levelH);
       }
       const baseFlat = flattenLayout(basePartial);
       alignRight(baseFlat, fullMaxX);
@@ -1096,11 +1134,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
               applyHighlight(hSet);
               onNodeClickRef.current(layoutNode.data);
             })
-            .on('contextmenu', function (event) {
-              event.preventDefault();
-              event.stopPropagation();
-              onNodeRightClickRef.current(layoutNode.data, event.clientX, event.clientY);
-            })
+            .on('contextmenu', event => event.preventDefault())
             .on('mouseenter', function () {
               d3.select(this).select('.node-border')
                 .transition().duration(120)
@@ -1193,11 +1227,10 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       if (visibleIds && !visibleIds.has(pId)) continue;
       const parent = nodeMap.get(pId);
       if (!parent) continue;
-      const { h: pH } = boxDims(parent.data);
       linkData.push({
         srcId: pId,
         tgtId: node.id,
-        d: linkPath(parent._x, parent._y, pH, node._x, node._y),
+        d: linkPath(parent._x, parent._y, geometryRef.current.boxH, node._x, node._y),
       });
     }
 
@@ -1230,7 +1263,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
         id: n.id,
         x: n._x,
         yBottom: n._y + BOX_Y_OFFSET,
-        yTop: n._y + BOX_Y_OFFSET - LEVEL_HEIGHT / 4,
+        yTop: n._y + BOX_Y_OFFSET - geometryRef.current.levelH / 4,
       }));
 
     const lines = treeG.selectAll<SVGLineElement, typeof stubData[0]>('.root-stub-line')
@@ -1239,8 +1272,8 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
     lines.enter()
       .append('line')
       .attr('class', 'root-stub-line')
-      .attr('stroke', C.stub)
-      .attr('stroke-width', 1)
+      .attr('stroke', C.link)
+      .attr('stroke-width', LINK_WIDTH)
       .merge(lines as any)
       .attr('x1', d => d.x)
       .attr('y1', d => d.yBottom)
@@ -1253,8 +1286,8 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
     circles.enter()
       .append('circle')
       .attr('class', 'root-stub-circle')
-      .attr('stroke', C.stub)
-      .attr('stroke-width', 1)
+      .attr('stroke', C.link)
+      .attr('stroke-width', LINK_WIDTH)
       .attr('fill', 'none')
       .attr('r', 3)
       .merge(circles as any)
@@ -1274,7 +1307,8 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       .attr('class', 'link')
       .attr('fill', 'none')
       .attr('stroke', C.link)
-      .attr('stroke-width', 1.2)
+      .attr('stroke-width', LINK_WIDTH)
+      .attr('vector-effect', 'non-scaling-stroke')
       .attr('shape-rendering', 'crispEdges')
       .attr('data-source', d => d.srcId)
       .attr('data-target', d => d.tgtId)
@@ -1286,7 +1320,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
   // ─── Main draw effect ───
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !root) return;
+    if (!container || !root || !geometry) return;
 
     const svgW = container.clientWidth;
 
@@ -1299,6 +1333,8 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
         .attr('height', '100%')
         .node() as SVGSVGElement;
 
+      // Clicks on the bands go through to the background.
+      d3.select(svg).append('g').attr('class', 'band-group').style('pointer-events', 'none');
       d3.select(svg).append('g').attr('class', 'tree-group');
       d3.select(svg).append('g').attr('class', 'strip-group');
       svgRef.current = svg;
@@ -1380,12 +1416,10 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
         anchorX = Math.max(...highlightedVisible.map(n => n._x));
       }
     } else if (shiftDir !== 0) {
-      const prev = rightmostVisibleRef.current;
-      const pickDeepest = () => prev.L2 || prev.L1 || prev.L0;
       let anchorId: string | null = null;
-      const base = pickDeepest();
+      const base = rightmostVisibleRef.current;
       if (shiftDir > 0) {
-        if (base?.depth === 2) {
+        if (base?.depth === maxVisibleDepth - 1) {
           anchorId = base.id;
         } else if (base?.id) {
           const baseNode = findNodeById(root, base.id);
@@ -1419,9 +1453,16 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
     }
     const hasPrevTransform = prevPosRef.current.size > 0;
     const prevT = lastTransformRef.current;
-    const k = hasPrevTransform ? prevT.k : 1;
-    const initX = svgW - rightPadding - anchorX * k;
-    const initY = hasPrevTransform ? prevT.y : 40 + STUB_LEN;
+    const drawnGeometry = drawnGeometryRef.current ?? geometry;
+    const k = hasPrevTransform ? prevT.k * geometry.fitK / drawnGeometry.fitK : geometry.fitK;
+    // When only the frame's height changed, the people stay where they are.
+    const edgeX = svgW - rightPadding;
+    const isResize = hasPrevTransform && drawnGeometry !== geometry
+      && drawnTreeRef.current?.root === root && drawnTreeRef.current.startDepth === visibleStartDepth;
+    const initX = isResize ? edgeX - (edgeX - prevT.x) * k / prevT.k : edgeX - anchorX * k;
+    const initY = geometry.topY;
+    drawnGeometryRef.current = geometry;
+    drawnTreeRef.current = { root, startDepth: visibleStartDepth };
     const newTransform = d3.zoomIdentity.translate(initX, initY).scale(k);
 
     // Apply initial transform
@@ -1476,7 +1517,7 @@ export const FamilyHisto = forwardRef<FamilyHistoHandle, Props>((props, ref) => 
       }
     }
 
-  }, [root, visibleStartDepth, maxVisibleDepth, tree, updateRightmostVisible]);
+  }, [root, visibleStartDepth, maxVisibleDepth, tree, geometry, updateRightmostVisible]);
 
   // ─── Update strip when shift buttons change ───
   useEffect(() => {

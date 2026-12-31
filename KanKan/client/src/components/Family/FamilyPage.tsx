@@ -4,7 +4,7 @@ import {
   FormControl, Divider, Drawer, Button, Dialog,
   DialogTitle, DialogContent, DialogActions,
   Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
-  TextField, Autocomplete, useMediaQuery, useTheme, InputBase, IconButton, Chip, Tabs, Tab,
+  TextField, Autocomplete, OutlinedInput, useMediaQuery, useTheme, InputBase, IconButton, Chip, Tabs, Tab,
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon,
@@ -13,8 +13,8 @@ import {
 import { AppHeader } from '@/components/Shared/AppHeader';
 import { ConfirmDialog } from '@/components/Shared/ConfirmDialog';
 import { FamilyHisto, type FamilyHistoHandle } from './FamilyHisto';
+import { FamilyScrollView, type FamilyScrollViewHandle, type PickedKeys } from './FamilyScrollView';
 import { FamilyPersonPanel } from './FamilyPersonPanel';
-import { FamilyNodeContextMenu } from './FamilyNodeContextMenu';
 import {
   familyService, buildFamilyNodes, buildTree,
   type FamilyTreeDto, type FamilyPersonDto, type FamilyRelationshipDto, type FamilyNode,
@@ -31,7 +31,7 @@ import { useLanguage } from '@/i18n/LanguageContext';
 
 const BoxAny = Box as any;
 
-type ViewMode = 'tree' | 'list' | 'generation';
+type ViewMode = 'tree' | 'scroll' | 'list' | 'generation';
 type CreateTreeMode = 'text' | 'archive';
 
 interface FamilyPagePersistedState {
@@ -42,7 +42,12 @@ interface FamilyPagePersistedState {
   visibleStartDepth: number;
 }
 
-const MAX_VISIBLE_DEPTH = 3;
+/** How many generations the tree view and the scroll view show at a time. */
+const MAX_VISIBLE_DEPTH = 4;
+/** The bottom bar's search box and view select are half as wide as its family select. All three are equally tall. */
+const FAMILY_SELECT_WIDTH = 160;
+const barFieldSx = (width: number) => ({ width, flexShrink: 0, '& .MuiOutlinedInput-root': { height: 32 } });
+const DEFAULT_VIEW_MODE: ViewMode = 'scroll';
 const FAMILY_PAGE_STATE_KEY = 'kankan.familyPageState';
 
 const TEXT_IMPORT_EXAMPLE = [
@@ -284,7 +289,7 @@ function readFamilyPageState(): FamilyPagePersistedState | null {
     const viewMode = parsed.viewMode;
     return {
       selectedTreeId: typeof parsed.selectedTreeId === 'string' ? parsed.selectedTreeId : null,
-      viewMode: viewMode === 'tree' || viewMode === 'list' || viewMode === 'generation' ? viewMode : 'tree',
+      viewMode: viewMode === 'tree' || viewMode === 'scroll' || viewMode === 'list' || viewMode === 'generation' ? viewMode : DEFAULT_VIEW_MODE,
       selectedPersonId: typeof parsed.selectedPersonId === 'string' ? parsed.selectedPersonId : null,
       focusPersonId: typeof parsed.focusPersonId === 'string' ? parsed.focusPersonId : null,
       visibleStartDepth: typeof parsed.visibleStartDepth === 'number' ? parsed.visibleStartDepth : 0,
@@ -336,9 +341,8 @@ export const FamilyPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [treeListReady, setTreeListReady] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>(persistedStateRef.current?.viewMode ?? 'tree');
+  const [viewMode, setViewMode] = useState<ViewMode>(persistedStateRef.current?.viewMode ?? DEFAULT_VIEW_MODE);
   const [selectedPerson, setSelectedPerson] = useState<FamilyNode | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ node: FamilyNode; x: number; y: number } | null>(null);
   const [listSearch, setListSearch] = useState('');
   const [visibleStartDepth, setVisibleStartDepth] = useState(persistedStateRef.current?.visibleStartDepth ?? 0);
   const [focusPersonId, setFocusPersonId] = useState<string | null>(persistedStateRef.current?.focusPersonId ?? null);
@@ -377,6 +381,8 @@ export const FamilyPage: React.FC = () => {
   const selectedPersonIdRef = useRef<string | null>(persistedStateRef.current?.selectedPersonId ?? null);
   const listViewRef = useRef<HTMLDivElement | null>(null);
   const generationViewRef = useRef<HTMLDivElement | null>(null);
+  const scrollViewRef = useRef<FamilyScrollViewHandle>(null);
+  const [scrollPickedKeys, setScrollPickedKeys] = useState<PickedKeys>({});
   const didHydrateTreeStateRef = useRef(false);
   const initialRestorePendingRef = useRef(Boolean(persistedStateRef.current?.selectedTreeId));
   const restoreTreeSelectionRef = useRef(false);
@@ -420,9 +426,18 @@ export const FamilyPage: React.FC = () => {
   }, [allNodes, selectedPerson, selectPerson]);
 
   useEffect(() => {
-    if (viewMode !== 'tree' || loading || !restoreTreeSelectionRef.current) return;
+    if ((viewMode !== 'tree' && viewMode !== 'scroll') || loading || !restoreTreeSelectionRef.current) return;
 
     const personId = focusPersonId ?? selectedPerson?.id;
+    if (viewMode === 'scroll') {
+      if (!personId || !scrollViewRef.current) return;
+      restoreTreeSelectionRef.current = false;
+      const timer = window.setTimeout(() => {
+        scrollViewRef.current?.showPerson(personId);
+      }, 80);
+
+      return () => window.clearTimeout(timer);
+    }
     if (!personId || !canvasRef.current) return;
 
     restoreTreeSelectionRef.current = false;
@@ -458,6 +473,9 @@ export const FamilyPage: React.FC = () => {
   const canManageSelectedTreePermissions = Boolean(selectedTree?.canManagePermissions);
   const isArchiveImportMode = createTreeMode === 'archive';
   const treeMaxDepth = useMemo(() => rootNode ? getTreeDepth(rootNode) : 0, [rootNode]);
+  // The saved position can be further down than the tree allows.
+  const lastStartDepth = Math.max(0, treeMaxDepth - MAX_VISIBLE_DEPTH + 1);
+  const startDepth = Math.min(visibleStartDepth, lastStartDepth);
   const visibilityInlineInputSx = {
     px: 0.75,
     py: '2px',
@@ -684,42 +702,30 @@ export const FamilyPage: React.FC = () => {
     setFocusPersonId(null);
   }, [allNodes, selectPerson]);
 
-  const handleNodeRightClick = useCallback((node: FamilyNode, x: number, y: number) => {
-    const canonicalPersonId = node.canonicalPersonId ?? node.id;
-    const canonicalNode = allNodes.find(candidate => candidate.id === canonicalPersonId) ?? node;
-
-    if (isMobile) {
-      selectPerson(canonicalNode);
-      setFocusPersonId(null);
-      return;
-    }
-
-    const menuW = 200;
-    const menuH = 96;
-    const viewportW = typeof window !== 'undefined' ? window.innerWidth : x + menuW;
-    const viewportH = typeof window !== 'undefined' ? window.innerHeight : y + menuH;
-    const clampedX = Math.min(x, viewportW - menuW - 8);
-    const clampedY = Math.min(y, viewportH - menuH - 8);
-    setContextMenu({ node: canonicalNode, x: Math.max(8, clampedX), y: Math.max(8, clampedY) });
-  }, [allNodes, isMobile, selectPerson]);
-
-  const handleCloseContextMenu = useCallback(() => setContextMenu(null), []);
-
   const pickCanvasRef = useCallback(() => canvasRef, []);
 
   const handleExpandDepth = useCallback((personId: string) => {
     const personDepth = getPersonTreeDepth(personId, allNodes);
     const newStart = Math.max(
-      visibleStartDepth + 1,
+      startDepth + 1,
       personDepth - MAX_VISIBLE_DEPTH + 2
     );
-    const clamped = Math.min(newStart, Math.max(0, treeMaxDepth - MAX_VISIBLE_DEPTH + 1));
+    const clamped = Math.min(newStart, lastStartDepth);
     const activeRef = pickCanvasRef();
     activeRef.current?.setPendingHighlight(personId);
     setFocusPersonId(personId);
     setVisibleStartDepth(clamped);
     setTimeout(() => activeRef.current?.centerOnPerson(personId), 80);
-  }, [visibleStartDepth, treeMaxDepth, allNodes, viewMode, pickCanvasRef]);
+  }, [startDepth, lastStartDepth, allNodes, viewMode, pickCanvasRef]);
+
+  /** Moves the visible generations so that the person is among them. */
+  const showPersonDepth = useCallback((personId: string) => {
+    const personDepth = getPersonTreeDepth(personId, allNodes);
+    if (personDepth < startDepth || personDepth >= startDepth + MAX_VISIBLE_DEPTH) {
+      const newStart = Math.max(0, personDepth - Math.floor(MAX_VISIBLE_DEPTH / 2));
+      setVisibleStartDepth(Math.min(newStart, lastStartDepth));
+    }
+  }, [allNodes, startDepth, lastStartDepth]);
 
   const navigateToPerson = useCallback((personId: string) => {
     const node = allNodes.find(n => n.id === personId);
@@ -731,17 +737,22 @@ export const FamilyPage: React.FC = () => {
     const activeRef = pickCanvasRef();
     activeRef.current?.highlightPerson(personId);
 
-    // Auto-adjust depth window so the person is visible
-    const personDepth = getPersonTreeDepth(personId, allNodes);
-    if (personDepth < visibleStartDepth || personDepth >= visibleStartDepth + MAX_VISIBLE_DEPTH) {
-      const newStart = Math.max(0, personDepth - Math.floor(MAX_VISIBLE_DEPTH / 2));
-      setVisibleStartDepth(Math.min(newStart, Math.max(0, treeMaxDepth - MAX_VISIBLE_DEPTH + 1)));
-    }
+    showPersonDepth(personId);
 
     setTimeout(() => {
       activeRef.current?.centerOnPerson(personId);
     }, 80);
-  }, [allNodes, visibleStartDepth, treeMaxDepth, viewMode, pickCanvasRef, selectPerson]);
+  }, [allNodes, showPersonDepth, viewMode, pickCanvasRef, selectPerson]);
+
+  const showInScrollView = useCallback((personId: string) => {
+    showPersonDepth(personId);
+    setTimeout(() => scrollViewRef.current?.showPerson(personId), 80);
+  }, [showPersonDepth]);
+
+  const shiftScrollView = (newStart: number, personId: string | null) => {
+    setVisibleStartDepth(newStart);
+    if (personId) setTimeout(() => scrollViewRef.current?.centerOnPerson(personId), 80);
+  };
 
   const openPersonDetails = useCallback((personId: string) => {
     const node = allNodes.find(n => n.id === personId);
@@ -759,7 +770,8 @@ export const FamilyPage: React.FC = () => {
     }
 
     openPersonDetails(value.id);
-  }, [navigateToPerson, openPersonDetails, viewMode]);
+    if (viewMode === 'scroll') showInScrollView(value.id);
+  }, [navigateToPerson, openPersonDetails, showInScrollView, viewMode]);
 
   const handlePanelNavigate = useCallback((personId: string) => {
     if (viewMode === 'tree') {
@@ -768,7 +780,8 @@ export const FamilyPage: React.FC = () => {
     }
 
     openPersonDetails(personId);
-  }, [navigateToPerson, openPersonDetails, viewMode]);
+    if (viewMode === 'scroll') showInScrollView(personId);
+  }, [navigateToPerson, openPersonDetails, showInScrollView, viewMode]);
 
   const handleOpenLinkedPerson = useCallback((treeId: string, personId: string) => {
     if (!treeId || !personId) return;
@@ -777,7 +790,7 @@ export const FamilyPage: React.FC = () => {
     selectedPersonIdRef.current = personId;
     restoreTreeSelectionRef.current = true;
     setFocusPersonId(personId);
-    setViewMode('tree');
+    setViewMode(current => (current === 'tree' || current === 'scroll' ? current : DEFAULT_VIEW_MODE));
     setSelectedTreeId(treeId);
   }, []);
 
@@ -1035,8 +1048,8 @@ export const FamilyPage: React.FC = () => {
   });
   const generations = Object.keys(byGeneration).map(Number).sort((a, b) => a - b);
 
-  const canGoUp = visibleStartDepth > 0;
-  const canGoDown = visibleStartDepth + MAX_VISIBLE_DEPTH <= treeMaxDepth;
+  const canGoUp = startDepth > 0;
+  const canGoDown = startDepth < lastStartDepth;
   const handleAddVisibilityRule = useCallback(() => {
     if (!canManageSelectedTreePermissions) return;
     setVisibilityRules(current => [...current, createVisibilityRule()]);
@@ -1108,13 +1121,13 @@ export const FamilyPage: React.FC = () => {
 
         {!loading && !error && trees.length > 0 && (
           <>
-            {/* Person detail panel — floating for tree mode */}
+            {/* Person detail panel — floating for tree and scroll modes */}
             {selectedPerson && !isMobile && (
               <BoxAny sx={{
                 width: 404, flexShrink: 0, overflow: 'hidden',
                 borderRadius: '8px',
                 borderRight: '1px solid rgba(15,23,42,0.08)',
-                ...(viewMode === 'tree' ? {
+                ...(viewMode === 'tree' || viewMode === 'scroll' ? {
                   position: 'absolute', left: 0, top: 0, bottom: 0, zIndex: 10,
                   bgcolor: 'background.paper',
                   boxShadow: '2px 0 12px rgba(0,0,0,0.08)',
@@ -1175,12 +1188,11 @@ export const FamilyPage: React.FC = () => {
                     ref={canvasRef}
                     root={rootNode}
                     tree={selectedTree}
-                    visibleStartDepth={visibleStartDepth}
+                    visibleStartDepth={startDepth}
                     maxVisibleDepth={MAX_VISIBLE_DEPTH}
                     canShiftUp={canGoUp}
                     canShiftDown={canGoDown}
                     onNodeClick={handleNodeClick}
-                    onNodeRightClick={handleNodeRightClick}
                     onExpandDepth={handleExpandDepth}
                     onClearSelection={() => {
                       if (panelEditing) return;
@@ -1191,14 +1203,14 @@ export const FamilyPage: React.FC = () => {
                       canvasRef.current?.setShiftDirection(-1);
                       const pid = focusPersonId ?? selectedPerson?.id ?? null;
                       if (pid) canvasRef.current?.setPendingHighlight(pid);
-                      setVisibleStartDepth(d => d - 1);
+                      setVisibleStartDepth(startDepth - 1);
                       if (pid) setTimeout(() => canvasRef.current?.centerOnPerson(pid), 80);
                     }}
                     onShiftDown={() => {
                       canvasRef.current?.setShiftDirection(1);
                       const pid = focusPersonId ?? selectedPerson?.id ?? null;
                       if (pid) canvasRef.current?.setPendingHighlight(pid);
-                      setVisibleStartDepth(d => d + 1);
+                      setVisibleStartDepth(startDepth + 1);
                       if (pid) setTimeout(() => canvasRef.current?.centerOnPerson(pid), 80);
                     }}
                   />
@@ -1209,6 +1221,37 @@ export const FamilyPage: React.FC = () => {
                 )}
               </BoxAny>
             )}
+
+            {viewMode === 'scroll' && (rootNode ? (
+              <FamilyScrollView
+                key={selectedTreeId}
+                ref={scrollViewRef}
+                root={rootNode}
+                tree={selectedTree}
+                visibleStartDepth={startDepth}
+                maxVisibleDepth={MAX_VISIBLE_DEPTH}
+                selectedPersonId={focusPersonId ?? selectedPerson?.id ?? null}
+                pickedKeys={scrollPickedKeys}
+                onPickedKeysChange={setScrollPickedKeys}
+                isMobile={isMobile}
+                onNodeClick={handleNodeClick}
+                onExpandDepth={personId => {
+                  setFocusPersonId(personId);
+                  shiftScrollView(startDepth + 1, personId);
+                }}
+                onClearSelection={() => {
+                  if (panelEditing) return;
+                  selectPerson(null);
+                  setFocusPersonId(null);
+                }}
+                onShiftUp={() => shiftScrollView(startDepth - 1, focusPersonId ?? selectedPerson?.id ?? null)}
+                onShiftDown={() => shiftScrollView(startDepth + 1, focusPersonId ?? selectedPerson?.id ?? null)}
+              />
+            ) : (
+              <BoxAny sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Typography color="text.secondary">{t('family.noPeople')}</Typography>
+              </BoxAny>
+            ))}
 
             {viewMode === 'list' && (
               <BoxAny ref={listViewRef} sx={{ flex: 1, overflow: 'auto', p: 2, pb: isMobile ? 10 : 2 }}>
@@ -1420,9 +1463,9 @@ export const FamilyPage: React.FC = () => {
                   : []
               }
               onChange={handleSearchSelect}
-              forcePopupIcon={!isMobile}
-              popupIcon={isMobile ? null : <ExpandMoreIcon sx={{ fontSize: '1.25rem' }} />}
+              forcePopupIcon={false}
               disableClearable
+              slotProps={{ popper: { placement: 'bottom-start', style: { width: 'max-content', minWidth: FAMILY_SELECT_WIDTH } } }}
               ListboxProps={{
                 className: 'chat-window-scroll-hidden',
                 style: {
@@ -1466,34 +1509,18 @@ export const FamilyPage: React.FC = () => {
                 </BoxAny>
               )}
               renderInput={(params) => (
-                <TextField
-                  {...params}
-                  InputProps={{
-                    ...params.InputProps,
-                    endAdornment: isMobile ? null : params.InputProps.endAdornment,
-                  }}
+                // Not a TextField: the theme makes those taller than the selects beside it.
+                <OutlinedInput
+                  {...params.InputProps}
+                  id={params.id}
+                  inputProps={params.inputProps}
+                  size="small"
+                  fullWidth
+                  placeholder={t('family.searchName')}
                 />
               )}
               sx={{
-                ...(isMobile ? { width: 96, flexShrink: 0 } : { width: 144 }),
-                '& .MuiOutlinedInput-root': {
-                  height: 32,
-                  minHeight: 32,
-                  backgroundColor: 'background.paper',
-                  backgroundImage: 'none',
-                  borderRadius: 1,
-                  alignItems: 'center',
-                  '& fieldset': {
-                    borderColor: 'rgba(15, 23, 42, 0.23)',
-                  },
-                  '&:hover fieldset': {
-                    borderColor: 'rgba(15, 23, 42, 0.35)',
-                  },
-                  '&.Mui-focused fieldset': {
-                    borderColor: 'primary.main',
-                    borderWidth: 1,
-                  },
-                },
+                ...barFieldSx(FAMILY_SELECT_WIDTH / 2),
                 '& .MuiAutocomplete-inputRoot': {
                   paddingTop: '0 !important',
                   paddingBottom: '0 !important',
@@ -1506,17 +1533,6 @@ export const FamilyPage: React.FC = () => {
                   paddingLeft: '6px !important',
                   paddingRight: '6px !important',
                 },
-                '& .MuiAutocomplete-popupIndicator': {
-                  color: 'text.primary',
-                  padding: 0.5,
-                },
-                '& .MuiAutocomplete-clearIndicator': {
-                  color: 'text.primary',
-                  padding: 1,
-                },
-                '& .MuiAutocomplete-endAdornment': {
-                  right: 1,
-                },
               }}
               clearOnBlur
               blurOnSelect
@@ -1524,7 +1540,50 @@ export const FamilyPage: React.FC = () => {
           )}
           <FormControl
             size="small"
-            sx={isMobile ? { minWidth: 88, flexShrink: 0 } : { minWidth: 140 }}
+            sx={barFieldSx(FAMILY_SELECT_WIDTH / 2)}
+          >
+            <Select
+              IconComponent={ExpandMoreIcon}
+              value={viewMode}
+              onChange={(e) => setViewMode(e.target.value as ViewMode)}
+              sx={{
+                minHeight: 32,
+                '& .MuiSelect-select': {
+                  fontSize: 14,
+                  lineHeight: 1.35,
+                  py: 0.35,
+                  pl: 0.75,
+                  pr: 2.25,
+                },
+                '& .MuiSelect-icon': {
+                  fontSize: '1.25rem',
+                  color: 'text.primary',
+                },
+              }}
+              MenuProps={{
+                disableScrollLock: true,
+                PaperProps: {
+                  sx: {
+                    backgroundColor: 'background.paper',
+                    backgroundImage: 'none',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    backdropFilter: 'none',
+                    opacity: 1,
+                  },
+                },
+              }}
+            >
+              <MenuItem value="tree" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.treeView')}</MenuItem>
+              <MenuItem value="scroll" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.scrollView')}</MenuItem>
+              <MenuItem value="list" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.listView')}</MenuItem>
+              <MenuItem value="generation" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.generation')}</MenuItem>
+            </Select>
+          </FormControl>
+
+          <FormControl
+            size="small"
+            sx={barFieldSx(FAMILY_SELECT_WIDTH)}
             disabled={trees.length === 0 || deletingTree || Boolean(deleteTreeTarget)}
           >
             <Select
@@ -1575,48 +1634,6 @@ export const FamilyPage: React.FC = () => {
             </Select>
           </FormControl>
 
-          <FormControl
-            size="small"
-            sx={isMobile ? { minWidth: 72, flexShrink: 0 } : { minWidth: 72 }}
-          >
-            <Select
-              IconComponent={ExpandMoreIcon}
-              value={viewMode}
-              onChange={(e) => setViewMode(e.target.value as ViewMode)}
-              sx={{
-                minHeight: 32,
-                '& .MuiSelect-select': {
-                  fontSize: 14,
-                  lineHeight: 1.35,
-                  py: 0.35,
-                  pl: 0.75,
-                  pr: 2.25,
-                },
-                '& .MuiSelect-icon': {
-                  fontSize: '1.25rem',
-                  color: 'text.primary',
-                },
-              }}
-              MenuProps={{
-                disableScrollLock: true,
-                PaperProps: {
-                  sx: {
-                    backgroundColor: 'background.paper',
-                    backgroundImage: 'none',
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    backdropFilter: 'none',
-                    opacity: 1,
-                  },
-                },
-              }}
-            >
-              <MenuItem value="tree" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.treeView')}</MenuItem>
-              <MenuItem value="list" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.listView')}</MenuItem>
-              <MenuItem value="generation" sx={{ fontSize: 14, lineHeight: 1.35, minHeight: 36 }}>{t('family.generation')}</MenuItem>
-            </Select>
-          </FormControl>
-
           {selectedTree && (
             <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5, whiteSpace: 'nowrap', flexShrink: 0, fontSize: 10 }}>
               {selectedTree.surname ? `${t('family.surnameLabel').replace('{surname}', selectedTree.surname)} · ` : ''}{t('family.summary').replace('{people}', String(persons.length)).replace('{generations}', String(generations.length))}
@@ -1624,18 +1641,6 @@ export const FamilyPage: React.FC = () => {
           )}
         </BoxAny>
       </BoxAny>
-
-      {contextMenu && !isMobile && (
-        <FamilyNodeContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          onClose={handleCloseContextMenu}
-          onView={() => selectPerson(contextMenu.node)}
-          onHighlightAncestors={() => {
-            selectPerson(contextMenu.node);
-          }}
-        />
-      )}
 
       <Dialog
         open={createDialogOpen}

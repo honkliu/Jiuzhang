@@ -606,7 +606,6 @@ src/components/Family/
 │   ├── FamilyDocsView.tsx    # Clan documents browser + editor
 │   └── FamilyPrintView.tsx   # Print-optimised layout (CSS @media print)
 ├── FamilyTreeCanvas.tsx      # D3 rendering, viewport state, interactions
-├── FamilyNodeContextMenu.tsx # Right-click quick menu (add child/spouse, view, delete)
 ├── FamilyPersonPanel.tsx     # Right-side Drawer: full person detail + inline edit
 ├── FamilyDocEditor.tsx       # Full-screen document editor (Markdown + attachments)
 ├── FamilyTextImport.tsx      # Plain-text notation parser + preview
@@ -643,7 +642,6 @@ src/components/Family/
 - Viewport windowing: `MAX_VISIBLE_DEPTH = 5`, `MAX_VISIBLE_WIDTH = 5`.
 - Navigation: Arrow keys / mouse wheel (vertical = generation depth, Shift+wheel = horizontal).
 - Left-click: highlight subtree + ancestors, dim others.
-- Right-click: `FamilyNodeContextMenu` quick menu.
 - Click background: clear highlight.
 - Relationship type badge on link line: `继` for step, `养` for adoptive (biological links have no badge).
 
@@ -904,7 +902,7 @@ UI flow: choose format → paste JSON text or upload `.json` file → preview su
 - [ ] `FamilyPage`, `FamilyToolbar`, `FamilyTreeCanvas` with hardcoded `Final.html` seed data.
 - [ ] D3 rendering: vertical names, spouse alongside, **第N世** badge, links with type badges.
 - [ ] Viewport windowing + keyboard/wheel navigation.
-- [ ] Left-click highlight, right-click `FamilyNodeContextMenu` (UI only, no save).
+- [ ] Left-click highlight (UI only, no save).
 
 ### Phase 2 — Person Detail & In-Memory Edit
 
